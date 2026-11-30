@@ -53,6 +53,7 @@ import EA_UserHeads from "./pages/dashboard/executive-admin/EA_UserHeads";
 import EA_Nurses from "./pages/dashboard/executive-admin/EA_Nurses";
 import EA_Analytics from "./pages/dashboard/executive-admin/EA_Analytics";
 import EA_MachineAnalytics from "./pages/dashboard/executive-admin/EA_MachineAnalytics";
+import EA_TestCatalog from "./pages/dashboard/executive-admin/EA_TestCatalog";
 
 /* =======================
    Cluster Head Pages
@@ -169,6 +170,7 @@ const App = () => (
               <Route path="roles" element={<RoleManagement />} />
               <Route path="executives" element={<SA_ExecutiveAdmins />} />
               <Route path="users" element={<UserManagement />} />
+              <Route path="tests" element={<EA_TestCatalog />} />
               <Route path="audit" element={<AuditLogs />} />
             </Route>
           </Route>
@@ -197,6 +199,7 @@ const App = () => (
 
               <Route path="devices" element={<EA_Devices />} />
               <Route path="devices/:productId/analytics" element={<EA_MachineAnalytics />} />
+              <Route path="tests" element={<EA_TestCatalog />} />
               <Route path="reports" element={<EA_Reports />} />
             </Route>
           </Route>

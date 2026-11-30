@@ -80,11 +80,15 @@ export const API_ENDPOINTS = {
   TEST: {
     ADD: '/api/test/add-test',
     LIST: '/api/test/list-tests',
+    GET: (id: string) => `/api/test/${id}`,
+    UPDATE: (id: string) => `/api/test/${id}`,
+    DELETE: (id: string) => `/api/test/${id}`,
   },
   
   // Model endpoints
   MODEL: {
     ADD: '/api/model/add-model',
+    UPDATE_TESTS: (id: string) => `/api/model/${id}/tests`,
   },
   
   // Product endpoints

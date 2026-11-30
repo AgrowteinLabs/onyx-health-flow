@@ -231,6 +231,27 @@ const Consultations: React.FC = () => {
     instructions: "Take after meals",
   });
   const [videoLayoutMode, setVideoLayoutMode] = useState<"split" | "theater" | "doc-split">("split");
+  const [isCallFullscreen, setIsCallFullscreen] = useState(false);
+  const doctorVideoStageRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleCallFullscreen = () => {
+    if (!doctorVideoStageRef.current) return;
+    if (!document.fullscreenElement) {
+      doctorVideoStageRef.current.requestFullscreen().catch(() => {});
+      setIsCallFullscreen(true);
+    } else {
+      document.exitFullscreen().catch(() => {});
+      setIsCallFullscreen(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsCallFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () => document.removeEventListener("fullscreenchange", handleFsChange);
+  }, []);
   const [inCallPinnedReport, setInCallPinnedReport] = useState<HealthReportItem | null>(null);
   const [previewRxModalOpen, setPreviewRxModalOpen] = useState(false);
   const [isPipMinimized, setIsPipMinimized] = useState(false);
@@ -1391,32 +1412,48 @@ const Consultations: React.FC = () => {
                 )}
               </div>
 
-              {/* Layout Mode Switcher */}
-              <div className="bg-white/5 backdrop-blur-md p-0.5 rounded-[14px] border border-white/10 hidden xl:flex items-center text-xs">
+              {/* View Mode Controller: Split Screen (Default) -> Full Width -> Full Screen */}
+              <div className="bg-white/5 backdrop-blur-md p-1 rounded-[14px] border border-white/10 hidden xl:flex items-center text-xs gap-1">
                 <button
                   onClick={() => {
                     setVideoLayoutMode("split");
                     setInCallPinnedReport(null);
+                    if (isCallFullscreen) toggleCallFullscreen();
                   }}
                   className={`px-3 py-1.5 rounded-[11px] font-bold transition-all flex items-center gap-1.5 ${
-                    videoLayoutMode === "split"
-                      ? "bg-white/20 text-white shadow-xs"
+                    videoLayoutMode === "split" && !isCallFullscreen
+                      ? "bg-white/20 text-white shadow-xs ring-1 ring-white/15"
                       : "text-slate-400 hover:text-white"
                   }`}
-                  title="Split: Video & Notes"
+                  title="Default: Split Screen (Video & Digital Rx)"
                 >
-                  <SplitSquareVertical className="h-3.5 w-3.5" /> Split
+                  <SplitSquareVertical className="h-3.5 w-3.5" /> Split Screen
                 </button>
                 <button
-                  onClick={() => setVideoLayoutMode("theater")}
+                  onClick={() => {
+                    setVideoLayoutMode("theater");
+                    if (isCallFullscreen) toggleCallFullscreen();
+                  }}
                   className={`px-3 py-1.5 rounded-[11px] font-bold transition-all flex items-center gap-1.5 ${
-                    videoLayoutMode === "theater"
-                      ? "bg-white/20 text-white shadow-xs"
+                    videoLayoutMode === "theater" && !isCallFullscreen
+                      ? "bg-white/20 text-white shadow-xs ring-1 ring-white/15"
                       : "text-slate-400 hover:text-white"
                   }`}
-                  title="Theater: Full Video Canvas"
+                  title="Full Width: Expanded Video Canvas"
                 >
-                  <Maximize2 className="h-3.5 w-3.5" /> Focus
+                  <Maximize2 className="h-3.5 w-3.5" /> Full Width
+                </button>
+                <button
+                  onClick={toggleCallFullscreen}
+                  className={`px-3 py-1.5 rounded-[11px] font-bold transition-all flex items-center gap-1.5 ${
+                    isCallFullscreen
+                      ? "bg-amber-400/25 text-amber-300 shadow-xs ring-1 ring-amber-400/30"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                  title={isCallFullscreen ? "Exit Full Screen" : "Full Screen Native View"}
+                >
+                  {isCallFullscreen ? <Minimize2 className="h-3.5 w-3.5 text-amber-300" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                  <span>{isCallFullscreen ? "Exit Full Screen" : "Full Screen"}</span>
                 </button>
                 {sharedReports.length > 0 && (
                   <button
@@ -1429,7 +1466,7 @@ const Consultations: React.FC = () => {
                         ? "bg-[#35B7C9]/30 text-[#35B7C9] border border-[#35B7C9]/40"
                         : "text-slate-400 hover:text-white"
                     }`}
-                    title="Compare Document Side-by-Side"
+                    title="Compare Diagnostic Scan Side-by-Side"
                   >
                     <FileCheck2 className="h-3.5 w-3.5" /> Scans
                   </button>
@@ -1452,13 +1489,18 @@ const Consultations: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left Stage: Agora Video Suite */}
             <div
+              ref={doctorVideoStageRef}
               className={`${
                 videoLayoutMode === "theater"
                   ? "lg:col-span-12"
                   : videoLayoutMode === "doc-split"
                   ? "lg:col-span-6"
-                  : "lg:col-span-7 xl:col-span-7"
-              } relative w-full h-[620px] lg:h-[660px] rounded-[28px] overflow-hidden border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] bg-[#090D16] flex flex-col justify-between group transition-all duration-300`}
+                  : "lg:col-span-8 xl:col-span-8"
+              } relative w-full ${
+                videoLayoutMode === "theater"
+                  ? "h-[85vh] min-h-[720px]"
+                  : "h-[740px] lg:h-[800px] xl:h-[84vh]"
+              } rounded-[28px] overflow-hidden border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] bg-[#090D16] flex flex-col justify-between group transition-all duration-300`}
             >
               {/* Video Viewport / Agora Remote View */}
               <div className="relative flex-1 w-full h-full overflow-hidden flex items-center justify-center">
@@ -1540,6 +1582,48 @@ const Consultations: React.FC = () => {
                     <span className="text-slate-300 hidden sm:inline">1080p HD</span>
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   </div>
+
+                  {/* Focus Mode (Split Screen vs Full Width) Toggle */}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setVideoLayoutMode(prev => prev === "theater" ? "split" : "theater")}
+                    className="h-8 px-3 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/15 text-white hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 shadow-xl transition-all"
+                    title={videoLayoutMode === "theater" ? "Restore Split View" : "Enlarge Video to Full Width"}
+                  >
+                    {videoLayoutMode === "theater" ? (
+                      <>
+                        <Minimize2 className="h-3.5 w-3.5 text-[#35B7C9]" />
+                        <span className="hidden sm:inline">Split View</span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="h-3.5 w-3.5 text-[#35B7C9]" />
+                        <span className="hidden sm:inline">Full Width</span>
+                      </>
+                    )}
+                  </Button>
+
+                  {/* Fullscreen Toggle */}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={toggleCallFullscreen}
+                    className="h-8 px-3 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/15 text-white hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 shadow-xl transition-all"
+                    title={isCallFullscreen ? "Exit Full Screen" : "Enter Full Screen"}
+                  >
+                    {isCallFullscreen ? (
+                      <>
+                        <Minimize2 className="h-3.5 w-3.5 text-amber-300" />
+                        <span className="hidden sm:inline text-amber-300">Exit Full Screen</span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="h-3.5 w-3.5 text-amber-300" />
+                        <span className="hidden sm:inline text-slate-200">Full Screen</span>
+                      </>
+                    )}
+                  </Button>
 
                   {/* Restore PiP button if minimized */}
                   {isPipMinimized && (
@@ -1629,6 +1713,28 @@ const Consultations: React.FC = () => {
                     <Sliders className="h-4.5 w-4.5 text-[#35B7C9]" />
                   </Button>
 
+                  {/* Layout Toggle (Split Screen vs Full Width) */}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setVideoLayoutMode(prev => prev === "theater" ? "split" : "theater")}
+                    className="rounded-full h-11 w-11 bg-white/10 hover:bg-white/20 text-white ring-1 ring-white/15 hidden sm:flex"
+                    title={videoLayoutMode === "theater" ? "Switch to Split Screen" : "Switch to Full Width Mode"}
+                  >
+                    {videoLayoutMode === "theater" ? <SplitSquareVertical className="h-4.5 w-4.5 text-blue-400" /> : <Maximize2 className="h-4.5 w-4.5 text-blue-400" />}
+                  </Button>
+
+                  {/* Fullscreen Toggle */}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={toggleCallFullscreen}
+                    className="rounded-full h-11 w-11 bg-white/10 hover:bg-white/20 text-white ring-1 ring-white/15"
+                    title={isCallFullscreen ? "Exit Full Screen" : "Enter Full Screen"}
+                  >
+                    {isCallFullscreen ? <Minimize2 className="h-4.5 w-4.5 text-amber-300" /> : <Maximize2 className="h-4.5 w-4.5 text-amber-300" />}
+                  </Button>
+
                   {/* Preview Rx Button */}
                   <Button
                     variant="ghost"
@@ -1663,12 +1769,12 @@ const Consultations: React.FC = () => {
                   ? "lg:col-span-6"
                   : videoLayoutMode === "theater"
                   ? "hidden"
-                  : "lg:col-span-5 xl:col-span-5"
+                  : "lg:col-span-4 xl:col-span-4"
               } space-y-4`}
             >
               {/* If in doc-split mode and pinned report exists, render document viewer */}
               {videoLayoutMode === "doc-split" && inCallPinnedReport ? (
-                <div className="bg-white rounded-[26px] border border-slate-200/80 p-5 shadow-sm space-y-4 h-[620px] lg:h-[660px] flex flex-col justify-between animate-fadeIn">
+                <div className="bg-white rounded-[26px] border border-slate-200/80 p-5 shadow-sm space-y-4 h-[740px] lg:h-[800px] xl:h-[84vh] flex flex-col justify-between animate-fadeIn">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2.5">

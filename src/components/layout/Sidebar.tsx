@@ -22,6 +22,7 @@ import {
   User,
   Bell,
   LifeBuoy,
+  FlaskConical,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -59,6 +60,11 @@ const NAV: Record<string, any[]> = {
         label: "Audit Logs",
         icon: FileText,
         path: "/dashboard/super-admin/audit",
+      },
+      {
+        label: "Test Catalog",
+        icon: FlaskConical,
+        path: "/dashboard/super-admin/tests",
       },
     ],
     "executive-admin": [
@@ -116,6 +122,11 @@ const NAV: Record<string, any[]> = {
         label: "Devices",
         icon: Settings,
         path: "/dashboard/executive-admin/devices",
+      },
+      {
+        label: "Test Catalog",
+        icon: FlaskConical,
+        path: "/dashboard/executive-admin/tests",
       },
       {
         label: "Reports",
