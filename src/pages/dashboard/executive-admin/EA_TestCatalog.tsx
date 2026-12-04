@@ -71,6 +71,7 @@ const EA_TestCatalog = () => {
   const { toast } = useToast();
   const [tests, setTests] = useState<TestSummary[]>([]);
   const [search, setSearch] = useState("");
+  const [pendingSignOffOnly, setPendingSignOffOnly] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Add / Edit Modal state
@@ -314,14 +315,15 @@ const EA_TestCatalog = () => {
   };
 
   const q = search.toLowerCase().trim();
-  const filtered = q
-    ? tests.filter(
-        (t) =>
-          t.name?.toLowerCase().includes(q) ||
-          t.appTestKey?.toLowerCase().includes(q) ||
-          t.description?.toLowerCase().includes(q)
-      )
-    : tests;
+  const filtered = tests.filter((test) => {
+    if (pendingSignOffOnly && !UNCODED_RAPID_KEYS.includes(test.appTestKey ?? "")) {
+      return false;
+    }
+    return !q ||
+      test.name?.toLowerCase().includes(q) ||
+      test.appTestKey?.toLowerCase().includes(q) ||
+      test.description?.toLowerCase().includes(q);
+  });
 
   return (
     <div className="space-y-6">
@@ -359,15 +361,29 @@ const EA_TestCatalog = () => {
           <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="font-semibold">
-              ABDM M2 FHIR Mapping Reminder:
+              ABDM M2 FHIR mapping
             </p>
             <p>
               Whenever a new diagnostic test is added here, add a corresponding{" "}
               <code className="font-mono bg-amber-100 px-1 rounded">TestFhirMap</code> LOINC/UCUM
               entry on the backend so FHIR bundles emit coded Observations instead of generic text.
-              Rapid/urine tests currently awaiting clinical LOINC sign-off:{" "}
-              <span className="font-mono">{UNCODED_RAPID_KEYS.join(", ")}</span>.
             </p>
+            <p>
+              Clinical sign-off is pending for {UNCODED_RAPID_KEYS.length} rapid and urine tests.
+              Confirm the analyte, specimen, and method for each kiosk kit before assigning a LOINC code.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-pressed={pendingSignOffOnly}
+              onClick={() => {
+                setPendingSignOffOnly((current) => !current);
+                setSearch("");
+              }}
+            >
+              {pendingSignOffOnly ? "Show all tests" : "Show tests pending sign-off"}
+            </Button>
           </div>
         </CardContent>
       </Card>
