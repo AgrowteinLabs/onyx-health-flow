@@ -23,8 +23,10 @@ import {
   Bell,
   LifeBuoy,
   FlaskConical,
+  QrCode,
 } from "lucide-react";
 
+import { scanSharePath, scanShareRoles } from "@/services/abdm-counter.service";
 import { cn } from "@/lib/utils";
 import { logout } from "@/services/auth.service";
 import { useToast } from "@/hooks/use-toast";
@@ -323,10 +325,21 @@ const Sidebar = () => {
       /_/g,
       "-",
     );
-    setUserRole(role);
+    setUserRole(role.toLowerCase());
   }, []);
 
-  const items = useMemo(() => NAV[userRole] || [], [userRole]);
+  const items = useMemo(() => {
+    const navigation = NAV[userRole] || [];
+    if (!scanShareRoles.includes(userRole)) return navigation;
+    const entry = {
+      label: "Scan & Share",
+      icon: QrCode,
+      path: `/dashboard/${userRole}/${scanSharePath}`,
+    };
+    const devicesIndex = navigation.findIndex((item) => item.path === `/dashboard/${userRole}/devices`);
+    return devicesIndex < 0 ? [...navigation, entry] :
+      [...navigation.slice(0, devicesIndex + 1), entry, ...navigation.slice(devicesIndex + 1)];
+  }, [userRole]);
 
   /* Active state check */
   const isActive = (path: string) => location.pathname === path;

@@ -1,7 +1,7 @@
 import { apiRequest } from "@/lib/api-request";
 
-export const listDevices = async () => {
-  const res = await apiRequest("/api/view/devices");
+export const listDevices = async (options?: { silent?: boolean }) => {
+  const res = await apiRequest("/api/view/devices", options);
   return res.devices || res.data || (Array.isArray(res) ? res : []);
 };
 

@@ -1,3 +1,5 @@
+import ScanAndShare from "./pages/dashboard/shared/ScanAndShare";
+import { scanSharePath } from "@/services/abdm-counter.service";
 import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -167,6 +169,7 @@ const App = () => (
           <Route element={<ProtectedRoute allowedRoles={["super-admin"]} />}>
             <Route path="/dashboard/super-admin" element={<SuperAdminDashboard />}>
               <Route index element={<RoleManagement />} />
+              <Route path={scanSharePath} element={<ScanAndShare />} />
               <Route path="roles" element={<RoleManagement />} />
               <Route path="executives" element={<SA_ExecutiveAdmins />} />
               <Route path="users" element={<UserManagement />} />
@@ -184,6 +187,7 @@ const App = () => (
               element={<ExecutiveAdminDashboard />}
             >
               <Route index element={<EA_Organizations />} />
+              <Route path={scanSharePath} element={<ScanAndShare />} />
 
               <Route path="analytics" element={<EA_Analytics />} />
               <Route path="organizations" element={<EA_Organizations />} />
@@ -213,6 +217,7 @@ const App = () => (
               element={<ClusterHeadDashboard />}
             >
               <Route index element={<ClusterHeadDashboard />} />
+              <Route path={scanSharePath} element={<ScanAndShare />} />
 
               {/* Team */}
               <Route path="team" element={<CH_TeamIndex />} />
@@ -235,6 +240,7 @@ const App = () => (
           <Route element={<ProtectedRoute allowedRoles={["user-head"]} />}>
             <Route path="/dashboard/user-head" element={<UserHeadDashboard />}>
               <Route index element={<CH_Nurses />} />
+              <Route path={scanSharePath} element={<ScanAndShare />} />
               <Route path="nurses" element={<CH_Nurses />} />
               <Route path="organization" element={<Organization />} />
               <Route path="devices" element={<EA_Devices />} />
@@ -248,6 +254,7 @@ const App = () => (
           <Route element={<ProtectedRoute allowedRoles={["nurse"]} />}>
             <Route path="/dashboard/nurse" element={<NurseDashboard />}>
               <Route index element={<EA_Devices />} />
+              <Route path={scanSharePath} element={<ScanAndShare />} />
               <Route path="devices" element={<EA_Devices />} />
               <Route path="reports" element={<EA_Reports />} />
               <Route path="organization" element={<Organization />} />
@@ -260,6 +267,7 @@ const App = () => (
           <Route element={<ProtectedRoute allowedRoles={["technician"]} />}>
             <Route path="/dashboard/technician" element={<TechnicianDashboard />}>
               <Route index element={<EA_Devices />} />
+              <Route path={scanSharePath} element={<ScanAndShare />} />
               <Route path="devices" element={<EA_Devices />} />
               <Route path="reports" element={<EA_Reports />} />
             </Route>

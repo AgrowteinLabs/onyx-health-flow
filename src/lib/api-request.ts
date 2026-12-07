@@ -3,6 +3,7 @@ import { API_BASE_URL } from "./api-config";
 
 interface ApiRequestConfig extends AxiosRequestConfig {
   requiresAuth?: boolean;
+  silent?: boolean;
 }
 
 axios.defaults.withCredentials = true;
@@ -98,6 +99,7 @@ export const apiRequest = async <T = any>(
     data: restConfig.data || {},
     params: restConfig.params || {},
     timeout: 15000,
+    signal: restConfig.signal,
     withCredentials: true,
     headers: {
       "Content-Type": "application/json",
@@ -107,42 +109,24 @@ export const apiRequest = async <T = any>(
     },
   };
 
-  /* ----------------------- 🧭 LOG OUTGOING ----------------------- */
-  console.groupCollapsed(
-    `%c🌍 [API REQUEST] ${requestConfig.method?.toUpperCase()} ${API_BASE_URL}${endpoint}`,
-    "color:#0070f3;font-weight:bold;"
-  );
-  console.log("Headers:", requestConfig.headers);
-  console.log("Data:", requestConfig.data);
-  console.groupEnd();
+  if (import.meta.env.DEV && !silent) {
+    console.debug("[API REQUEST]", requestConfig.method?.toUpperCase(), endpoint);
+  }
 
   try {
     const response: AxiosResponse<T> = await axios(requestConfig);
 
-    /* ----------------------- ✅ LOG SUCCESS ----------------------- */
-    console.groupCollapsed(
-      `%c✅ [API RESPONSE] ${requestConfig.method?.toUpperCase()} ${endpoint}`,
-      "color:green;font-weight:bold;"
-    );
-    console.log("Status:", response.status);
-    console.log("Data:", response.data);
-    console.groupEnd();
-
+    if (import.meta.env.DEV && !silent) {
+      console.debug("[API RESPONSE]", response.status, endpoint);
+    }
     return response.data;
   } catch (error: any) {
     if (axios.isAxiosError(error)) {
       const status = error.response?.status;
-      const message = error.response?.data?.message || error.message;
+      const message = error.response?.data?.error || error.response?.data?.message || error.message;
 
-      const isSuppressed = silent && (status === 404 || status === 401 || status === 403);
-      if (!isSuppressed) {
-        console.groupCollapsed(
-        `%c❌ [API ERROR] ${requestConfig.method?.toUpperCase()} ${endpoint}`,
-        "color:red;font-weight:bold;"
-      );
-      console.log("Status:", status);
-      console.log("Message:", message);
-      console.groupEnd();
+      if (import.meta.env.DEV && !silent) {
+        console.debug("[API ERROR]", status, endpoint);
       }
 
       /* 401 Handling → refresh token flow */
