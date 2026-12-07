@@ -5,6 +5,13 @@ export const scanShareRoles = [
 ];
 export const scanSharePath = "scan-and-share";
 
+export interface RegisteredCounter {
+  counterId: string;
+  productId: string;
+  label: string;
+  createdAt?: string;
+}
+
 interface Counter {
   counterId: string;
   productId: string;
@@ -34,6 +41,10 @@ async function counterRequest<T>(path: string, method = "GET", data?: object, si
 
 export function registerCounter(data: { productId: string; counterId: string; label: string }) {
   return counterRequest<Counter>("", "POST", data);
+}
+
+export function listCounters(signal?: AbortSignal) {
+  return counterRequest<{ counters: RegisteredCounter[] }>("", "GET", undefined, signal);
 }
 
 export function getCounterQr(counterId: string, signal?: AbortSignal) {

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { closeCounterEntry, getCounterQr, getCounterQueue, registerCounter } from "@/services/abdm-counter.service";
+import { closeCounterEntry, getCounterQr, getCounterQueue, listCounters, registerCounter, type RegisteredCounter } from "@/services/abdm-counter.service";
 import { listDevices } from "@/services/device.service";
 
 interface Kiosk {
@@ -14,6 +14,10 @@ interface Kiosk {
   deviceCode: string;
   name?: string;
 }
+
+const counterListKey = ["scan-share-counters"];
+const lastCounterKey = "onyx.scanShare.activeCounter";
+const counterKey = (counter: RegisteredCounter) => `${counter.productId}:${counter.counterId}`;
 
 function countdown(expiresAt: string, now: number) {
   const expires = Date.parse(expiresAt);
@@ -33,7 +37,7 @@ export default function ScanAndShare() {
   const [counterId, setCounterId] = useState("");
   const [label, setLabel] = useState("OPD Desk 1");
   const [formError, setFormError] = useState("");
-  const [activeCounter, setActiveCounter] = useState<{ counterId: string; productId: string; label: string }>();
+  const [selectedCounter, setSelectedCounter] = useState(() => sessionStorage.getItem(lastCounterKey) || "");
   const [now, setNow] = useState(Date.now);
 
   const devices = useQuery({
@@ -43,6 +47,15 @@ export default function ScanAndShare() {
     retry: false,
   });
   const selectedDevice = devices.data?.find((device) => device._id === productId);
+  const counters = useQuery({
+    queryKey: counterListKey,
+    queryFn: ({ signal }) => listCounters(signal),
+    retry: false,
+  });
+  const registeredCounters = counters.data?.counters || [];
+  const activeCounter = registeredCounters.find((counter) => counterKey(counter) === selectedCounter)
+    || (registeredCounters.length === 1 ? registeredCounters[0] : undefined);
+  const activeKey = activeCounter ? counterKey(activeCounter) : "";
   const activeId = activeCounter?.counterId || "";
   const queueKey = ["scan-share-queue", activeCounter?.productId, activeId];
   const qr = useQuery({
@@ -66,15 +79,27 @@ export default function ScanAndShare() {
     return () => window.clearInterval(interval);
   }, [activeId]);
 
+  useEffect(() => {
+    if (activeKey) sessionStorage.setItem(lastCounterKey, activeKey);
+  }, [activeKey]);
+
   const registration = useMutation({
     mutationFn: registerCounter,
-    onSuccess: (result, request) => {
+    onSuccess: async (result, request) => {
       if (result.productId.toLowerCase() !== request.productId.toLowerCase()) {
         setFormError("That counter belongs to another kiosk. Choose a different counter ID.");
         return;
       }
-      setActiveCounter({ ...result, label: request.label });
+      const counter = { ...result, label: request.label };
+      const key = counterKey(counter);
+      await queryClient.cancelQueries({ queryKey: counterListKey });
+      queryClient.setQueryData<{ counters: RegisteredCounter[] }>(counterListKey, (previous) => {
+        const existing = previous?.counters || [];
+        return { counters: existing.some((item) => counterKey(item) === key) ? existing : [...existing, counter] };
+      });
+      setSelectedCounter(key);
       setNow(Date.now());
+      void queryClient.invalidateQueries({ queryKey: counterListKey });
       void queryClient.invalidateQueries({ queryKey: ["scan-share-queue", result.productId, result.counterId] });
     },
   });
@@ -121,6 +146,41 @@ export default function ScanAndShare() {
         <h1 className="text-2xl font-semibold">Scan &amp; Share</h1>
         <p className="text-sm text-muted-foreground">Set up a kiosk counter and serve patients from its live queue.</p>
       </header>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+          <CardTitle className="text-base">Registered counters</CardTitle>
+          <Button variant="ghost" size="icon" aria-label="Refresh registered counters"
+            disabled={counters.isFetching || registration.isPending || closing.isPending}
+            onClick={() => void counters.refetch()}>
+            <RefreshCw className="size-4" />
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {counters.isPending && <p role="status" className="text-sm">Loading registered counters…</p>}
+          {counters.error && <p role="alert" className="text-sm text-destructive">{counters.error.message}</p>}
+          {counters.isSuccess && registeredCounters.length === 0 && <p className="text-sm text-muted-foreground">No counters have been registered for your kiosks.</p>}
+          {!!registeredCounters.length && (
+            <div className="max-w-md space-y-1.5">
+              <Label htmlFor="scan-share-registered-counter">Open a registered counter</Label>
+              <select id="scan-share-registered-counter" value={activeKey}
+                disabled={registration.isPending || closing.isPending}
+                className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+                onChange={(event) => {
+                  setSelectedCounter(event.target.value);
+                  setNow(Date.now());
+                  closing.reset();
+                }}>
+                <option value="" disabled>Choose a counter</option>
+                {registeredCounters.map((counter) => (
+                  <option key={counterKey(counter)} value={counterKey(counter)}>
+                    {counter.label ? `${counter.label} · ${counter.counterId}` : counter.counterId}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader><CardTitle className="text-base">OPD counter setup</CardTitle></CardHeader>
         <CardContent>
@@ -188,9 +248,12 @@ export default function ScanAndShare() {
                 <>
                   <div id="abdm-counter-print" className="space-y-2 rounded-lg bg-white p-3 text-center text-slate-900">
                     <h2 className="text-lg font-semibold">{activeCounter.label}</h2>
-                    <p className="text-sm">Scan &amp; Share with ABHA or Aarogya Setu</p>
+                    <p className="text-sm">Scan &amp; Share your ABHA profile</p>
                     <QRCodeSVG value={qr.data.url} size={220} marginSize={4} level="M" className="mx-auto h-auto max-w-full" />
                     <p className="text-sm">{activeId}</p>
+                    <p className="text-xs text-slate-600">
+                      Sandbox QR codes require the NHA Sandbox PHR APK. Play Store ABHA and Aarogya Setu accept production QR codes from phr.abdm.gov.in.
+                    </p>
                   </div>
                   <Button variant="outline" onClick={() => window.print()}><Printer className="mr-2 size-4" />Print QR</Button>
                   <style>{`@media print {
