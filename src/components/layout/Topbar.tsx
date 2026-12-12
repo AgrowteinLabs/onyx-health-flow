@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { logout } from "@/services/auth.service";
 import { ChevronDown, ShieldCheck, Globe2, Smartphone, Bell, Search, X, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +36,7 @@ const MOCK_NOTIFICATIONS = [
 ];
 
 const Topbar = () => {
+  const navigate = useNavigate();
   const [user, setUser] = useState<UserData | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -44,6 +47,7 @@ const Topbar = () => {
 
   const orgName = localStorage.getItem("organizationName");
   const userRole = localStorage.getItem("userRole") || "";
+  const isExecutiveAdmin = userRole.toLowerCase().replace(/_/g, "-") === "executive-admin";
   const showOrg = ["cluster-head", "user-head", "nurse", "technician"].includes(userRole);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -148,84 +152,88 @@ const Topbar = () => {
       {/* Right: Search + Notif + User */}
       <div className="flex items-center gap-3">
 
-        {/* Search Bar */}
-        <div className="relative flex items-center">
-          {searchOpen ? (
-            <div className="flex items-center gap-2 bg-white/80 border border-white/60 rounded-full px-3 py-2 shadow-sm animate-fadeIn">
-              <Search className="h-4 w-4 text-slate-400 shrink-0" />
-              <input
-                ref={searchRef}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search..."
-                className="bg-transparent text-sm outline-none w-40 text-[#14213D] placeholder:text-slate-400 font-medium"
-                onKeyDown={(e) => e.key === "Escape" && setSearchOpen(false)}
-              />
-              <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }}>
-                <X className="h-4 w-4 text-slate-400 hover:text-slate-700 transition-colors" />
+        {!isExecutiveAdmin && (
+          <>
+            {/* Search Bar */}
+            <div className="relative flex items-center">
+              {searchOpen ? (
+                <div className="flex items-center gap-2 bg-white/80 border border-white/60 rounded-full px-3 py-2 shadow-sm animate-fadeIn">
+                  <Search className="h-4 w-4 text-slate-400 shrink-0" />
+                  <input
+                    ref={searchRef}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search..."
+                    className="bg-transparent text-sm outline-none w-40 text-[#14213D] placeholder:text-slate-400 font-medium"
+                    onKeyDown={(e) => e.key === "Escape" && setSearchOpen(false)}
+                  />
+                  <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }}>
+                    <X className="h-4 w-4 text-slate-400 hover:text-slate-700 transition-colors" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setSearchOpen(true)}
+                  className="h-10 w-10 flex items-center justify-center rounded-full bg-white/60 border border-white/60 hover:bg-white/90 transition-all text-slate-400 hover:text-[#14213D]"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Notification Bell */}
+            <div className="relative">
+              <button
+                onClick={() => setNotifOpen((o) => !o)}
+                className="h-10 w-10 flex items-center justify-center rounded-full bg-white/60 border border-white/60 hover:bg-white/90 transition-all relative"
+              >
+                <Bell className="h-4 w-4 text-slate-500" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 h-4 w-4 bg-[#F2052C] rounded-full text-white text-[9px] font-extrabold flex items-center justify-center border border-white">
+                    {unreadCount}
+                  </span>
+                )}
               </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setSearchOpen(true)}
-              className="h-10 w-10 flex items-center justify-center rounded-full bg-white/60 border border-white/60 hover:bg-white/90 transition-all text-slate-400 hover:text-[#14213D]"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-          )}
-        </div>
 
-        {/* Notification Bell */}
-        <div className="relative">
-          <button
-            onClick={() => setNotifOpen((o) => !o)}
-            className="h-10 w-10 flex items-center justify-center rounded-full bg-white/60 border border-white/60 hover:bg-white/90 transition-all relative"
-          >
-            <Bell className="h-4 w-4 text-slate-500" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 bg-[#F2052C] rounded-full text-white text-[9px] font-extrabold flex items-center justify-center border border-white">
-                {unreadCount}
-              </span>
-            )}
-          </button>
-
-          {notifOpen && (
-            <div
-              className="absolute right-0 top-12 w-80 bg-white/90 backdrop-blur-xl border border-white/60 rounded-[20px] shadow-2xl z-50 animate-fadeIn overflow-hidden"
-              style={{ boxShadow: "0 20px 60px rgba(242,5,44,0.08)" }}
-            >
-              <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
-                <p className="text-sm font-extrabold text-[#14213D]">Notifications</p>
-                <button onClick={markAllRead} className="text-[10px] font-bold text-[#F2052C] hover:opacity-70 uppercase tracking-wider">
-                  Mark all read
-                </button>
-              </div>
-              <div className="divide-y divide-slate-50 max-h-72 overflow-y-auto custom-scrollbar">
-                {notifications.map((n) => (
-                  <div key={n.id} className={`flex items-start gap-3 px-5 py-3 hover:bg-slate-50/60 transition-colors ${n.read ? "opacity-60" : ""}`}>
-                    <div className="h-8 w-8 rounded-full shrink-0 flex items-center justify-center mt-0.5" style={{ background: `${n.color}15`, color: n.color }}>
-                      <Bell className="h-4 w-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-[#14213D] leading-snug">{n.title}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5 truncate">{n.desc}</p>
-                    </div>
-                    <span className="text-[10px] text-slate-300 font-semibold shrink-0 mt-0.5">{n.time}</span>
+              {notifOpen && (
+                <div
+                  className="absolute right-0 top-12 w-80 bg-white/90 backdrop-blur-xl border border-white/60 rounded-[20px] shadow-2xl z-50 animate-fadeIn overflow-hidden"
+                  style={{ boxShadow: "0 20px 60px rgba(242,5,44,0.08)" }}
+                >
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
+                    <p className="text-sm font-extrabold text-[#14213D]">Notifications</p>
+                    <button onClick={markAllRead} className="text-[10px] font-bold text-[#F2052C] hover:opacity-70 uppercase tracking-wider">
+                      Mark all read
+                    </button>
                   </div>
-                ))}
-              </div>
-              <div className="px-5 py-3 border-t border-slate-100 text-center">
-                <button className="text-xs font-bold text-[#35B7C9] hover:text-[#35B7C9]/70 transition-colors">
-                  View all notifications
-                </button>
-              </div>
+                  <div className="divide-y divide-slate-50 max-h-72 overflow-y-auto custom-scrollbar">
+                    {notifications.map((n) => (
+                      <div key={n.id} className={`flex items-start gap-3 px-5 py-3 hover:bg-slate-50/60 transition-colors ${n.read ? "opacity-60" : ""}`}>
+                        <div className="h-8 w-8 rounded-full shrink-0 flex items-center justify-center mt-0.5" style={{ background: `${n.color}15`, color: n.color }}>
+                          <Bell className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-[#14213D] leading-snug">{n.title}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5 truncate">{n.desc}</p>
+                        </div>
+                        <span className="text-[10px] text-slate-300 font-semibold shrink-0 mt-0.5">{n.time}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="px-5 py-3 border-t border-slate-100 text-center">
+                    <button className="text-xs font-bold text-[#35B7C9] hover:text-[#35B7C9]/70 transition-colors">
+                      View all notifications
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {/* Click-outside close for notification panel */}
-        {notifOpen && (
-          <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
+            {/* Click-outside close for notification panel */}
+            {notifOpen && (
+              <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
+            )}
+          </>
         )}
 
         {/* User Info + Menu */}
@@ -303,11 +311,21 @@ const Topbar = () => {
             )}
 
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Profile Settings</DropdownMenuItem>
-            <DropdownMenuItem>Notification Preferences</DropdownMenuItem>
-            <DropdownMenuItem>Help & Support</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive font-semibold">
+            {!isExecutiveAdmin && (
+              <>
+                <DropdownMenuItem>Profile Settings</DropdownMenuItem>
+                <DropdownMenuItem>Notification Preferences</DropdownMenuItem>
+                <DropdownMenuItem>Help &amp; Support</DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem
+              className="text-destructive font-semibold"
+              onSelect={() => {
+                logout();
+                navigate("/login", { replace: true });
+              }}
+            >
               Log Out
             </DropdownMenuItem>
           </DropdownMenuContent>
