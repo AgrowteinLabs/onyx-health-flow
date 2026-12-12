@@ -439,24 +439,18 @@ const Sidebar = () => {
       </div>
 
       {/* NAVIGATION */}
-      <nav className="flex-1 px-3 py-6 space-y-2 overflow-y-auto custom-scrollbar">
+      <nav className="flex-1 px-3 py-6 space-y-2 overflow-x-hidden overflow-y-auto custom-scrollbar">
         {items.map((item) => {
           const isExpanded = expanded.includes(item.path);
 
           return (
-            <div key={item.path} className="relative group/tooltip">
-              {collapsed && (
-                <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-50 opacity-0 group-hover/tooltip:opacity-100 transition-opacity duration-200 whitespace-nowrap">
-                  <div className="bg-[#14213D] text-white text-xs font-bold px-3 py-1.5 rounded-[10px] shadow-xl">
-                    {item.label}
-                    <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-[#14213D]" />
-                  </div>
-                </div>
-              )}
+            <div key={item.path}>
             
             <div>
               {/* Parent Button */}
               <button
+                aria-label={collapsed ? item.label : undefined}
+                title={collapsed ? item.label : undefined}
                 className={cn(
                   "w-full flex items-center justify-between px-2.5 py-2 rounded-[20px] transition-all duration-300 border-none",
                   isItemActive(item)
