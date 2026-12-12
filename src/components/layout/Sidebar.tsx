@@ -30,6 +30,13 @@ import { scanSharePath, scanShareRoles } from "@/services/abdm-counter.service";
 import { cn } from "@/lib/utils";
 import { logout } from "@/services/auth.service";
 import { useToast } from "@/hooks/use-toast";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
 
 /* ============================================================
    FINAL UNIFIED SIDEBAR (all roles)
@@ -443,55 +450,81 @@ const Sidebar = () => {
         {items.map((item) => {
           const isExpanded = expanded.includes(item.path);
 
+          const hasFlyout = collapsed && Boolean(item.children?.length);
+          const itemButton = (
+            <button
+              aria-label={collapsed ? item.label : undefined}
+              title={collapsed ? item.label : undefined}
+              className={cn(
+                "w-full flex items-center justify-between px-2.5 py-2 rounded-[20px] transition-all duration-300 border-none",
+                isItemActive(item)
+                  ? "bg-[#F2052C]/8 text-[#F2052C]"
+                  : "hover:bg-white/45 text-slate-600 hover:text-[#F2052C]",
+                collapsed && "justify-center",
+              )}
+              aria-expanded={!collapsed && item.children ? isExpanded : undefined}
+              onClick={hasFlyout ? undefined : () =>
+                item.children ? toggleExpand(item.path) : navigate(item.path)
+              }
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div
+                  className={cn(
+                    "p-2.5 rounded-full flex shrink-0 items-center justify-center transition-all duration-300",
+                    isItemActive(item)
+                      ? "bg-gradient-to-r from-[#F2052C] to-[#FF4B66] text-white shadow-md shadow-[#F2052C]/25"
+                      : "bg-white/60 text-slate-400",
+                  )}
+                >
+                  <item.icon className="h-5 w-5" />
+                </div>
+                {!collapsed && (
+                  <span className="text-left text-sm font-bold leading-tight tracking-wide">
+                    {item.label}
+                  </span>
+                )}
+              </div>
+
+              {!collapsed && item.children && (
+                <div className="shrink-0 pr-2 text-gray-400">
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 transition-transform",
+                      isExpanded && "rotate-180",
+                    )}
+                  />
+                </div>
+              )}
+            </button>
+
+          );
+
+          if (hasFlyout) {
+            return (
+              <DropdownMenu key={item.path} modal={false}>
+                <DropdownMenuTrigger asChild>{itemButton}</DropdownMenuTrigger>
+                <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-44">
+                  {item.children?.map((sub) => {
+                    const isCurrent = location.pathname === sub.path;
+                    return (
+                      <DropdownMenuItem
+                        key={sub.path}
+                        aria-current={isCurrent ? "page" : undefined}
+                        className={cn(isCurrent && "bg-accent font-semibold")}
+                        onSelect={() => navigate(sub.path)}
+                      >
+                        {sub.label}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          }
+
           return (
             <div key={item.path}>
-            
-            <div>
-              {/* Parent Button */}
-              <button
-                aria-label={collapsed ? item.label : undefined}
-                title={collapsed ? item.label : undefined}
-                className={cn(
-                  "w-full flex items-center justify-between px-2.5 py-2 rounded-[20px] transition-all duration-300 border-none",
-                  isItemActive(item)
-                    ? "bg-[#F2052C]/8 text-[#F2052C]"
-                    : "hover:bg-white/45 text-slate-600 hover:text-[#F2052C]",
-                  collapsed && "justify-center",
-                )}
-                onClick={() =>
-                  item.children ? toggleExpand(item.path) : navigate(item.path)
-                }
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className={cn(
-                      "p-2.5 rounded-full flex shrink-0 items-center justify-center transition-all duration-300",
-                      isItemActive(item)
-                        ? "bg-gradient-to-r from-[#F2052C] to-[#FF4B66] text-white shadow-md shadow-[#F2052C]/25"
-                        : "bg-white/60 text-slate-400",
-                    )}
-                  >
-                    <item.icon className="h-5 w-5" />
-                  </div>
-                  {!collapsed && (
-                    <span className="text-left text-sm font-bold leading-tight tracking-wide">
-                      {item.label}
-                    </span>
-                  )}
-                </div>
-
-                {!collapsed && item.children && (
-                  <div className="shrink-0 pr-2 text-gray-400">
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 transition-transform",
-                        isExpanded && "rotate-180",
-                      )}
-                    />
-                  </div>
-                )}
-              </button>
-
+              {itemButton}
               {/* Submenu */}
               {item.children && (
                 <div
@@ -514,7 +547,6 @@ const Sidebar = () => {
                             isSubActive
                               ? "bg-[#35B7C9]/10 text-[#35B7C9]"
                               : "text-slate-500 hover:bg-white/30 hover:text-[#35B7C9]",
-                            collapsed && "hidden",
                           )}
                           onClick={() => navigate(sub.path)}
                         >
@@ -525,7 +557,6 @@ const Sidebar = () => {
                   </div>
                 </div>
               )}
-            </div>
             </div>
           );
         })}
