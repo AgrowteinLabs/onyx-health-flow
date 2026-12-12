@@ -61,6 +61,12 @@ interface Organization {
   userId?: { _id: string; name: string };
 }
 
+type AssignedDevice = string | { _id?: string; id?: string; name?: string; deviceCode?: string };
+
+function deviceId(device: AssignedDevice) {
+  return typeof device === "string" ? device : device?._id || device?.id || device?.deviceCode;
+}
+
 const EA_Nurses = () => {
   const { toast } = useToast();
   const [nurses, setNurses] = useState<Nurse[]>([]);
@@ -111,20 +117,45 @@ const EA_Nurses = () => {
 
   const handleEdit = async (nurse: any) => {
     setEditingNurse(nurse);
-    const orgId = nurse.orgId || nurse.organization?._id || nurse.organization?.id || "";
+    const orgReferences = [nurse.organization?._id, nurse.organization?.id, nurse.orgId, nurse.organization?.organizationCode];
+    const selectedOrg = organizations.find((org) =>
+      orgReferences.some((ref) => ref && [org.id, org._id, org.organizationCode].includes(ref))
+    );
+    const orgId = selectedOrg?.id || selectedOrg?._id || orgReferences.find(Boolean) || "";
+    const options = new Map<string, { _id: string; name: string; deviceCode?: string }>();
+    const idsByCode = new Map<string, string>();
+    for (const device of selectedOrg?.devices || []) {
+      const id = deviceId(device);
+      if (!id) continue;
+      options.set(id, { ...device, _id: id });
+      if (device.deviceCode) idsByCode.set(device.deviceCode, id);
+    }
+
+    const selectedIds = new Set<string>();
+    for (const device of (nurse.devices || []) as AssignedDevice[]) {
+      const reference = deviceId(device);
+      if (!reference) continue;
+      const code = typeof device === "string" ? device : device.deviceCode;
+      const id = idsByCode.get(reference) || (code ? idsByCode.get(code) : undefined) || reference;
+      selectedIds.add(id);
+      if (!options.has(id)) {
+        const name = typeof device === "string" ? reference : device.name || reference;
+        options.set(id, { _id: id, name, deviceCode: code });
+      }
+    }
     setEditForm({
       name: nurse.name,
       phone_country: nurse.phone_number?.[0] || "91",
       phone_number: nurse.phone_number?.[1] || "",
       country: nurse.country || "India",
       orgId: orgId,
-      devices: nurse.devices || [],
+      devices: [...selectedIds],
       status: nurse.status || "Active",
     });
     setEditPermissions(nurse.permissions || []);
 
-    const selectedOrg = organizations.find((o) => o.id === orgId || o._id === orgId);
-    setAvailableDevices(selectedOrg?.devices || []);
+    setAvailableDevices([...options.values()]);
+    setAvailablePermissions([]);
 
     if (selectedOrg?.userId?._id) {
       try {
@@ -141,6 +172,7 @@ const EA_Nurses = () => {
   };
 
   const handleOrgSelectEdit = async (orgId: string) => {
+    if (orgId === editForm.orgId) return;
     setEditForm((prev) => ({ ...prev, orgId, devices: [] }));
     setEditPermissions([]);
     setAvailableDevices([]);
@@ -727,7 +759,7 @@ const EA_Nurses = () => {
 
             {/* Devices */}
             <div>
-              <p className="text-sm font-medium mb-2">Assign Devices</p>
+              <p className="text-sm font-medium mb-2">Assign Devices ({editForm.devices.length} selected)</p>
               {availableDevices.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
                   No devices available for this organization
@@ -744,7 +776,7 @@ const EA_Nurses = () => {
                         onCheckedChange={() => toggleEditDevice(device._id)}
                       />
                       <span className="text-sm">
-                        {device.name} ({device.deviceCode})
+                        {device.name}{device.deviceCode && device.deviceCode !== device.name ? ` (${device.deviceCode})` : ""}
                       </span>
                     </label>
                   ))}

@@ -11,6 +11,7 @@ import {
   Dialog,
   DialogContent,
   DialogFooter,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -527,16 +528,18 @@ const EA_ClusterHeads = () => {
 
       {/* Edit Cluster Head Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="glass-panel border-none shadow-2xl sm:max-w-[600px] rounded-[30px] p-0 max-h-[90vh] flex flex-col gap-0 overflow-hidden">
-          <DialogHeader className="p-8 bg-white/40 border-b border-white/50 shrink-0">
-            <DialogTitle className="text-2xl font-bold text-[#2d3748]">Edit Cluster Stakeholder</DialogTitle>
+        <DialogContent className="w-[calc(100%_-_2rem)] sm:max-w-[640px] rounded-2xl border bg-background p-0 max-h-[90dvh] flex flex-col gap-0 overflow-hidden shadow-2xl">
+          <DialogHeader className="px-5 py-4 sm:px-6 border-b shrink-0 text-left">
+            <DialogTitle className="text-2xl font-bold text-[#2d3748]">Edit Cluster Head</DialogTitle>
+            <DialogDescription>Update contact details, organization, and permissions.</DialogDescription>
           </DialogHeader>
 
-          <div className="p-8 space-y-6 flex-1 overflow-y-auto">
-            <div className="grid grid-cols-2 gap-4">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">Full Name</Label>
+                <Label htmlFor="cluster-edit-name" className="text-sm font-medium">Full Name</Label>
                 <Input
+                  id="cluster-edit-name"
                   placeholder="e.g. Dr. Jane Smith"
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
@@ -544,12 +547,12 @@ const EA_ClusterHeads = () => {
                 />
               </div>
               <div className="space-y-2">
-                <Label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">Status</Label>
+                <Label htmlFor="cluster-edit-status" className="text-sm font-medium">Status</Label>
                 <Select
                   value={editForm.status}
                   onValueChange={(value) => setEditForm({ ...editForm, status: value })}
                 >
-                  <SelectTrigger className="rounded-xl border-gray-200 h-11">
+                  <SelectTrigger id="cluster-edit-status" className="rounded-xl border-gray-200 h-11">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -561,15 +564,17 @@ const EA_ClusterHeads = () => {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">Phone Connectivity</Label>
+              <Label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">Phone number</Label>
               <div className="flex gap-2">
                 <Input
+                  aria-label="Country calling code"
                   placeholder="+91"
                   value={editForm.phone_country}
                   onChange={(e) => setEditForm({ ...editForm, phone_country: e.target.value })}
                   className="w-24 rounded-xl border-gray-200 h-11 text-center"
                 />
                 <Input
+                  aria-label="Phone number"
                   placeholder="Primary Mobile Number"
                   value={editForm.phone_number}
                   onChange={(e) => setEditForm({ ...editForm, phone_number: e.target.value })}
@@ -578,33 +583,29 @@ const EA_ClusterHeads = () => {
               </div>
             </div>
 
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                <div className="w-full border-t border-gray-200"></div>
-              </div>
-              <div className="relative flex justify-center">
-                <span className="bg-white/40 px-3 text-xs font-extrabold text-gray-400 uppercase tracking-widest">Organization Details</span>
-              </div>
-            </div>
+            <h3 className="border-t pt-4 text-sm font-semibold">Organization details</h3>
 
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">Clinical Entity Name</Label>
+                <Label htmlFor="cluster-edit-organization" className="text-sm font-medium">Organization name</Label>
                 <Input
+                  id="cluster-edit-organization"
                   placeholder="e.g. Apollo Healthcare"
                   value={editForm.organizationName}
                   onChange={(e) => setEditForm({ ...editForm, organizationName: e.target.value })}
                   className="rounded-xl border-gray-200 h-11"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input
+                  aria-label="Street address"
                   placeholder="Street Address"
                   value={editForm.location.line1}
                   onChange={(e) => setEditForm({ ...editForm, location: { ...editForm.location, line1: e.target.value } })}
                   className="rounded-xl border-gray-200 h-11"
                 />
                 <Input
+                  aria-label="City or region"
                   placeholder="City / Region"
                   value={editForm.location.line2}
                   onChange={(e) => setEditForm({ ...editForm, location: { ...editForm.location, line2: e.target.value } })}
@@ -615,7 +616,7 @@ const EA_ClusterHeads = () => {
 
             <div className="space-y-3">
               <p className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">Assigned Permissions</p>
-              <div className="grid grid-cols-2 gap-3 max-h-40 overflow-y-auto border border-gray-100 p-4 rounded-2xl bg-white/30">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2">
                 {permissions.map((perm) => (
                   <label key={perm} className="flex items-center space-x-3 text-sm font-medium text-gray-700 cursor-pointer hover:text-primary transition-colors">
                     <Checkbox
@@ -627,14 +628,14 @@ const EA_ClusterHeads = () => {
                       }}
                       className="rounded-md border-gray-300"
                     />
-                    <span>{perm}</span>
+                    <span className="min-w-0 break-words">{perm}</span>
                   </label>
                 ))}
               </div>
             </div>
           </div>
 
-          <DialogFooter className="p-8 bg-gray-50/50 border-t border-gray-100 shrink-0">
+          <DialogFooter className="gap-2 border-t bg-background px-5 py-4 sm:px-6 shrink-0">
             <Button variant="ghost" onClick={() => setEditDialogOpen(false)} className="rounded-xl font-bold h-12 px-6">
               Cancel
             </Button>

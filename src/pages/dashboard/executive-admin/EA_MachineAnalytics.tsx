@@ -405,8 +405,8 @@ const EA_MachineAnalytics = () => {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6">
-            <div className="h-80 w-full flex flex-col items-center justify-between">
-              <div className="h-60 w-full">
+            <div className="grid h-80 w-full min-w-0 grid-rows-[13rem_minmax(0,1fr)] gap-3">
+              <div className="min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -415,7 +415,7 @@ const EA_MachineAnalytics = () => {
                       cy="50%"
                       innerRadius={65}
                       outerRadius={85}
-                      paddingAngle={5}
+                      paddingAngle={1}
                       dataKey="value"
                     >
                       {devicePieData.map((entry, index) => (
@@ -434,14 +434,20 @@ const EA_MachineAnalytics = () => {
                 </ResponsiveContainer>
               </div>
 
-              {/* Legends */}
-              <div className="flex flex-wrap justify-center gap-4 text-xs font-bold text-gray-500">
-                {devicePieData.map((g, idx) => (
-                  <div key={idx} className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
-                    <span>{g.name} ({g.value})</span>
-                  </div>
-                ))}
+              <div
+                role="region"
+                aria-label="Test share legend"
+                tabIndex={0}
+                className="min-h-0 overflow-y-auto rounded-lg border border-slate-200/80 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <ul className="grid gap-x-4 gap-y-2 text-xs font-medium text-slate-600 sm:grid-cols-2">
+                  {devicePieData.map((g, idx) => (
+                    <li key={idx} className="flex min-w-0 items-start gap-2">
+                      <span aria-hidden="true" className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: g.color }} />
+                      <span className="min-w-0 break-words">{g.name} ({g.value})</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           </CardContent>
