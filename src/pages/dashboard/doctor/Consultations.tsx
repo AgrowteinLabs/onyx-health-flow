@@ -185,7 +185,13 @@ const Consultations: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const autoJoinHandledRef = useRef(false);
+  const autoJoinHandledRef = useRef("");
+  const activeEncounterRef = useRef("");
+  const savedPrescriptionRef = useRef("");
+  const [joiningBookingId, setJoiningBookingId] = useState("");
+  const [encounterError, setEncounterError] = useState<{ booking: PatientRecord; message: string }>();
+  const draftBookingRef = useRef("");
+  const [finishError, setFinishError] = useState("");
 
   // Workflow Phases:
   // Phase 1: "queue" (Waiting Room, Intake & Patient Dossier)
@@ -206,30 +212,9 @@ const Consultations: React.FC = () => {
   // In-Call Live SOAP Notes & Prescription Form
   const [clinicalDiagnosis, setClinicalDiagnosis] = useState("");
   const [clinicalNotes, setClinicalNotes] = useState("");
-  const [rxForm, setRxForm] = useState({
-    medication: "Paracetamol 650mg / Amoxicillin 500mg",
-    dosage: "500mg",
-    frequency: "Twice daily (BD)",
-    duration: "5 days",
-    instructions: "Take with warm water after meals",
-  });
-  const [medications, setMedications] = useState<PrescriptionMedication[]>([
-    {
-      id: "med-1",
-      name: "Paracetamol 650mg",
-      dosage: "650mg",
-      frequency: "Three times daily (TDS)",
-      duration: "3 days",
-      instructions: "Take with warm water after food",
-    },
-  ]);
-  const [newMed, setNewMed] = useState({
-    name: "",
-    dosage: "500mg",
-    frequency: "Twice daily (BD)",
-    duration: "5 days",
-    instructions: "Take after meals",
-  });
+  const [rxForm, setRxForm] = useState({ medication: "", dosage: "", frequency: "", duration: "", instructions: "" });
+  const [medications, setMedications] = useState<PrescriptionMedication[]>([]);
+  const [newMed, setNewMed] = useState({ name: "", dosage: "", frequency: "", duration: "", instructions: "" });
   const [videoLayoutMode, setVideoLayoutMode] = useState<"split" | "theater" | "doc-split">("split");
   const [isCallFullscreen, setIsCallFullscreen] = useState(false);
   const doctorVideoStageRef = useRef<HTMLDivElement | null>(null);
@@ -582,6 +567,7 @@ const Consultations: React.FC = () => {
       }
 
       setPatients(realPatients);
+      if (activeEncounterRef.current) return;
 
       // Smart initial queue tab and selected patient auto-focus:
       const waitingPatients = realPatients.filter(
@@ -773,20 +759,7 @@ const Consultations: React.FC = () => {
 
   // 1. ADMIT PATIENT
   const handleAdmitPatient = async (targetPatient: PatientRecord) => {
-    try {
-      const bId = targetPatient.bookingId || targetPatient.id;
-      if (bId) {
-        await updateBookingStatus({
-          bookingId: String(bId),
-          action: "admit",
-        }).catch((err) => console.warn("[Admit] Backend API note:", err));
-      }
-    } catch {}
-    handleStartConsultation(targetPatient);
-    toast({
-      title: "Patient Admitted",
-      description: `${targetPatient.name} has entered the active telehealth room.`,
-    });
+    await handleStartConsultation(targetPatient, true);
   };
 
   // 2. OPEN POSTPONE MODAL
@@ -811,7 +784,7 @@ const Consultations: React.FC = () => {
         action: "postpone",
         postponeMinutes: Number(postponeMinutes),
         reason: postponeNote,
-      }).catch(() => null);
+      });
 
       // Broadcast to patient portal
       try {
@@ -852,10 +825,10 @@ const Consultations: React.FC = () => {
       setPostponeModalOpen(false);
     } catch {
       toast({
-        title: "Postponed",
-        description: `Appointment for ${p.name} updated in active schedule.`,
+        title: "Could not postpone consultation",
+        description: "The booking is unchanged. Try again.",
+        variant: "destructive",
       });
-      setPostponeModalOpen(false);
     }
   };
 
@@ -880,7 +853,7 @@ const Consultations: React.FC = () => {
         action: "reject",
         reason: rejectReason,
         notes: rejectNote,
-      }).catch(() => null);
+      });
 
       // Broadcast to patient portal
       try {
@@ -1005,27 +978,13 @@ const Consultations: React.FC = () => {
         }
       });
 
-      const rtcToken = token && !token.toLowerCase().includes("mock") && token.length > 30 ? token : null;
-      const targetUid = userUid !== undefined && userUid !== null && !isNaN(Number(userUid))
-        ? Number(userUid)
-        : 200000 + Math.floor(Math.random() * 899999);
-
-      try {
-        await client.join(appId, channelName, rtcToken, targetUid);
-      } catch (joinErr: any) {
-        if (rtcToken) {
-          await client.join(appId, channelName, null, targetUid);
-        } else {
-          throw joinErr;
-        }
-      }
+      await client.join(appId, channelName, token, Number(userUid));
 
       // Initialize doctor hardware audio & camera
       try {
         const localAudio = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true });
-        const localVideo = await AgoraRTC.createCameraVideoTrack({ encoderConfig: "720p_1" });
-
         localAudioRef.current = localAudio;
+        const localVideo = await AgoraRTC.createCameraVideoTrack({ encoderConfig: "720p_1" });
         localVideoRef.current = localVideo;
 
         await client.publish([localAudio, localVideo]);
@@ -1055,128 +1014,93 @@ const Consultations: React.FC = () => {
       }
 
       callDurationRef.current = 0;
-    } catch (err: any) {
-      console.error("[Agora RTC] Error:", err);
-      startSimulatedCall();
+    } catch (err) {
+      setIsRealCall(false);
+      throw err;
     }
   };
 
-  const startSimulatedCall = () => {
-    setIsRealCall(false);
-    setRemoteUserConnected(true);
-    setRemoteVideoTrackActive(true);
-    toast({ title: "Connected (Clinical Simulation Mode)" });
-    callDurationRef.current = 0;
-  };
-
-  /* ============================================================
-     WORKFLOW PHASE TRANSITIONS
-  ============================================================ */
-  const handleStartConsultation = async (targetPatient?: PatientRecord) => {
-    const p = targetPatient || selected;
-    if (!p) {
-      toast({ title: "Select a patient first" });
+  const handleStartConsultation = async (targetPatient?: PatientRecord, admit = true) => {
+    const patient = targetPatient || selected;
+    const bookingId = patient?.bookingId;
+    if (!patient || !bookingId) {
+      toast({ title: "Select a confirmed booking", variant: "destructive" });
       return;
     }
-
-    setSelected(p);
-    setWorkflowPhase("encounter");
+    if (activeEncounterRef.current) return;
+    activeEncounterRef.current = bookingId;
+    setJoiningBookingId(bookingId);
+    setEncounterError(undefined);
+    if (draftBookingRef.current !== bookingId) {
+      draftBookingRef.current = bookingId;
+      setMedications([]);
+      setRxForm({ medication: "", dosage: "", frequency: "", duration: "", instructions: "" });
+      setNewMed({ name: "", dosage: "", frequency: "", duration: "", instructions: "" });
+      setInCallPinnedReport(null);
+      setVideoLayoutMode("split");
+    }
+    setFinishError("");
+    setSelected(patient);
     setInCallTab("chart");
 
     try {
-      const targetBookingId = p.bookingId || `booking-${p.id}`;
-      toast({ title: "Initializing encrypted Agora video suite..." });
-
-      let res: any = null;
-      try {
-        res = await apiRequest(`/api/video/token/${targetBookingId}`, { method: "GET" });
-      } catch {
-        res = {
-          token: "mock-agora-video-jwt-token-xyz",
-          channelName: `room-${targetBookingId}`,
-          appId: import.meta.env.VITE_AGORA_APP_ID || "mock-app-id",
-        };
+      if (admit && patient.status !== "In Consultation") {
+        await updateBookingStatus({ bookingId, action: "admit" });
       }
-
-      const token = res?.token || "mock-token-xyz";
-      const channelName = res?.channelName || `room-${targetBookingId}`;
-      const backendUid = res?.uid !== undefined && res?.uid !== null ? res.uid : null;
-      const envAppId = import.meta.env.VITE_AGORA_APP_ID;
-      const appId =
-        res?.appId && !res.appId.startsWith("mock") && res.appId.length >= 10
-          ? res.appId
-          : envAppId && !envAppId.startsWith("mock") && envAppId.length >= 10
-          ? envAppId
-          : "mock-app-id";
-
-      setVideoToken(token);
-
-      const isRealAgora = appId && !appId.startsWith("mock") && appId.length >= 10;
-      if (isRealAgora) {
-        startAgoraCall(appId, channelName, token, backendUid, targetBookingId);
-      } else {
-        startSimulatedCall();
+      const room = await apiRequest<{ token?: string; channelName?: string; appId?: string; uid?: number }>(
+        `/api/video/token/${encodeURIComponent(bookingId)}`,
+      );
+      const appId = room.appId || import.meta.env.VITE_AGORA_APP_ID;
+      if (!appId || !room.channelName || !room.token || !Number.isInteger(Number(room.uid)) || Number(room.uid) <= 0) {
+        throw new Error("The server did not return valid video room credentials.");
       }
-    } catch {
-      startSimulatedCall();
+      setVideoToken(room.token);
+      setWorkflowPhase("encounter");
+      await startAgoraCall(appId, room.channelName, room.token, room.uid, bookingId);
+    } catch (error) {
+      const client = clientRef.current;
+      clientRef.current = null;
+      if (client) await client.leave().catch(() => undefined);
+      activeEncounterRef.current = "";
+      setWorkflowPhase("queue");
+      setEncounterError({
+        booking: patient,
+        message: error instanceof Error ? error.message : "Select the booking and try again.",
+      });
+      toast({
+        title: "Could not join the consultation",
+        description: error instanceof Error ? error.message : "Select the booking and try again.",
+        variant: "destructive",
+      });
+      void fetchConsultationsData();
+    } finally {
+      setJoiningBookingId("");
     }
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const bookingId = params.get("bookingId");
+    if (!bookingId || params.get("autoJoin") !== "true" || autoJoinHandledRef.current === bookingId) return;
+    const patient = patients.find((item) => item.bookingId === bookingId);
+    if (!patient || activeEncounterRef.current) return;
+    autoJoinHandledRef.current = bookingId;
+    if (patient.status === "Completed" || patient.status === "Cancelled") return;
+    void handleAdmitPatient(patient);
+  });
 
   // Conclude the consultation and issue the prescription
   const handleConcludeEncounter = async () => {
     if (!selected) return;
     setConcludingConsultation(true);
+    setFinishError("");
 
     try {
-      // 1. Leave Agora RTC
-      if (localAudioRef.current) {
-        localAudioRef.current.close();
-        localAudioRef.current = null;
-      }
-      if (localVideoRef.current) {
-        localVideoRef.current.close();
-        localVideoRef.current = null;
-      }
-      if (clientRef.current) {
-        await clientRef.current.leave();
-        clientRef.current = null;
-      }
-
-      // 2. Mark booking completed on backend
-      const bId = selected.bookingId || selected.id;
-      if (bId) {
-        completeBooking(String(bId)).catch(() => {
-          apiRequest(`/api/booking/complete/${bId}`, { method: "POST", data: { bookingId: bId } }).catch(() => null);
-        });
-
-        // Broadcast to patient portal
-        try {
-          if (typeof BroadcastChannel !== "undefined") {
-            const bc = new BroadcastChannel("onyx-telehealth-session");
-            bc.postMessage({
-              type: "call-ended",
-              action: "consultation-completed",
-              bookingId: bId,
-              sender: "doctor",
-            });
-            setTimeout(() => {
-              try { bc.close(); } catch {}
-            }, 800);
-          }
-        } catch {}
-      }
+      const bookingId = selected.bookingId;
+      if (!bookingId) throw new Error("A booking is required to complete the consultation.");
 
       // 3. Save Prescription to Backend
-      const medList = medications.length > 0 ? medications : [
-        {
-          id: "med-default",
-          name: rxForm.medication,
-          dosage: rxForm.dosage,
-          frequency: rxForm.frequency,
-          duration: rxForm.duration,
-          instructions: rxForm.instructions,
-        }
-      ];
+      const medList = medications;
 
       const rxPayload = {
         bookingId: selected.bookingId,
@@ -1193,9 +1117,24 @@ const Consultations: React.FC = () => {
         })),
       };
 
-      try {
-        await createPrescription(rxPayload);
-      } catch {}
+      const hasPrescription = medList.some((medication) => medication.name?.trim());
+      if (hasPrescription && savedPrescriptionRef.current !== bookingId) {
+        await createPrescription({
+          ...rxPayload,
+          medications: rxPayload.medications.filter((medication) => medication.name?.trim()),
+        });
+        savedPrescriptionRef.current = bookingId;
+      }
+      await completeBooking(bookingId);
+
+      localAudioRef.current?.close();
+      localAudioRef.current = null;
+      localVideoRef.current?.close();
+      localVideoRef.current = null;
+      const client = clientRef.current;
+      clientRef.current = null;
+      if (client) await client.leave().catch(() => undefined);
+      activeEncounterRef.current = "";
 
       // Update patient status to Completed
       setPatients((prev) =>
@@ -1205,12 +1144,33 @@ const Consultations: React.FC = () => {
       // Move smoothly to Phase 3: Post-Encounter Summary & Transition
       setWorkflowPhase("summary");
       toast({
-        title: "Encounter Concluded & Prescription Signed",
-        description: `Official digital prescription issued for ${selected.name}.`,
+        title: "Consultation completed",
+        description: hasPrescription ? "The prescription was saved." : undefined,
+      });
+    } catch (error) {
+      setFinishError(error instanceof Error ? error.message : "Try again.");
+      toast({
+        title: "Could not complete consultation",
+        description: error instanceof Error ? error.message : "Try again.",
+        variant: "destructive",
       });
     } finally {
       setConcludingConsultation(false);
     }
+  };
+
+  const leaveEncounter = async () => {
+    if (joiningBookingId || concludingConsultation) return;
+    localAudioRef.current?.close();
+    localAudioRef.current = null;
+    localVideoRef.current?.close();
+    localVideoRef.current = null;
+    const client = clientRef.current;
+    clientRef.current = null;
+    if (client) await client.leave().catch(() => undefined);
+    activeEncounterRef.current = "";
+    setWorkflowPhase("queue");
+    void fetchConsultationsData();
   };
 
   const toggleMic = async () => {
@@ -1335,28 +1295,52 @@ const Consultations: React.FC = () => {
     });
   }, [patients, searchQuery, queueTab]);
 
+  const isEncounter = workflowPhase === "encounter" && !!selected;
+  const connectionLabel = joiningBookingId ? "Connecting" : remoteUserConnected ? "Patient connected" : "Waiting for patient";
+  const queueCounts = {
+    Waiting: patients.filter((p) => p.status === "Waiting" || p.status === "In Consultation").length,
+    Scheduled: patients.filter((p) => p.status === "Scheduled" || p.status === "Postponed").length,
+    Completed: patients.filter((p) => p.status === "Completed" || p.status === "Cancelled").length,
+  };
+
   return (
     <div className="space-y-6 pb-12 animate-fadeIn font-sans text-slate-800">
       {/* ============================================================
           PHASE 2: ACTIVE CLINICAL ENCOUNTER SUITE (FULL WORKSPACE)
       ============================================================ */}
+      {joiningBookingId && !isEncounter && (
+        <p role="status" className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          Connecting to the consultation room…
+        </p>
+      )}
+      {encounterError && !isEncounter && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <div><p className="font-semibold">Could not join the consultation</p><p>{encounterError.message}</p></div>
+          <Button variant="outline" onClick={() => {
+            const booking = patients.find((item) => item.bookingId === encounterError.booking.bookingId) || encounterError.booking;
+            void handleStartConsultation(booking);
+          }}>Try again</Button>
+        </div>
+      )}
       {workflowPhase === "encounter" && selected ? (
         <div className="space-y-4 animate-fadeIn">
-          {/* Top Encounter Navigation Bar */}
-          <div className="relative overflow-hidden bg-[#0A101D] text-white p-4 lg:px-6 rounded-[26px] border border-white/10 shadow-[0_10px_35px_-5px_rgba(0,0,0,0.5)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-            {/* Ambient decorative glow */}
-            <div className="absolute top-0 right-1/4 w-72 h-72 bg-[#35B7C9]/10 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute bottom-0 right-0 w-64 h-64 bg-[#F2052C]/10 rounded-full blur-3xl pointer-events-none" />
-
+          {finishError && (
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+              <p className="font-semibold">The visit is still open</p>
+              <p>{finishError}</p>
+            </div>
+          )}
+          <div className="flex flex-col gap-4 rounded-2xl bg-slate-950 p-4 text-white md:flex-row md:items-center md:justify-between">
             {/* Left: Patient Identity & Back to Queue */}
             <div className="relative z-10 flex items-center gap-3">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setWorkflowPhase("queue")}
+                onClick={() => void leaveEncounter()}
+                disabled={!!joiningBookingId || concludingConsultation}
                 className="text-slate-400 hover:text-white hover:bg-white/10 rounded-[14px] h-9 px-3 text-xs font-semibold transition-all"
               >
-                <ChevronLeft className="h-4 w-4 mr-1 text-slate-400" /> Waiting Room
+                <ChevronLeft className="h-4 w-4 mr-1 text-slate-400" /> Leave room
               </Button>
               <div className="h-6 w-[1px] bg-white/15" />
 
@@ -1376,8 +1360,10 @@ const Consultations: React.FC = () => {
                     <span className="text-xs text-slate-300 font-medium">
                       {selected.age}y · {selected.gender} {selected.phone && `· ${selected.phone}`}
                     </span>
-                    <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                      <ShieldCheck className="h-3 w-3 text-emerald-400" /> E2E Encrypted
+                    <Badge role="status" className={remoteUserConnected
+                      ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                      : "border-amber-400/30 bg-amber-500/15 text-amber-200"}>
+                      {connectionLabel}
                     </Badge>
                   </div>
                   <p className="text-[11px] text-slate-400 font-medium truncate max-w-md">
@@ -1392,7 +1378,7 @@ const Consultations: React.FC = () => {
               {/* Live Call Duration & Vitals Quick Ticker */}
               <div className="bg-white/5 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 flex items-center gap-2.5 shadow-inner">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                <CallTimerBadge active={workflowPhase === "encounter"} onTick={(s) => { callDurationRef.current = s; }} />
+                <CallTimerBadge active={remoteUserConnected} onTick={(s) => { callDurationRef.current = s; }} />
                 <span className="text-white/20">|</span>
                 {selected.vitals.hasRealKioskData && selected.vitals.bp ? (
                   <>
@@ -1480,7 +1466,7 @@ const Consultations: React.FC = () => {
                 className="bg-gradient-to-r from-[#F2052C] via-[#FF3355] to-[#F2052C] hover:opacity-95 text-white font-black text-xs h-10 px-5 rounded-[14px] shadow-lg shadow-[#F2052C]/30 flex items-center gap-2 transform active:scale-95 transition-all"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                {concludingConsultation ? "Signing Rx…" : "Conclude & Sign Rx"}
+                {concludingConsultation ? "Finishing visit…" : "Finish visit"}
               </Button>
             </div>
           </div>
@@ -1495,7 +1481,7 @@ const Consultations: React.FC = () => {
                   ? "lg:col-span-12"
                   : videoLayoutMode === "doc-split"
                   ? "lg:col-span-6"
-                  : "lg:col-span-8 xl:col-span-8"
+                  : "lg:col-span-7 xl:col-span-7"
               } relative w-full ${
                 videoLayoutMode === "theater"
                   ? "h-[85vh] min-h-[720px]"
@@ -1533,8 +1519,8 @@ const Consultations: React.FC = () => {
                       </h3>
                       <p className="text-xs text-slate-400 max-w-sm mb-4">
                         {remoteUserConnected
-                          ? "The patient has disabled their camera or switched windows. Audio remains live."
-                          : "End-to-end encrypted telehealth room ready. Waiting for patient to establish video stream..."}
+                          ? "Patient video is currently unavailable."
+                          : "The patient’s audio or video will appear here when available."}
                       </p>
 
                       <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[11px] text-slate-300 font-mono">
@@ -1769,7 +1755,7 @@ const Consultations: React.FC = () => {
                   ? "lg:col-span-6"
                   : videoLayoutMode === "theater"
                   ? "hidden"
-                  : "lg:col-span-4 xl:col-span-4"
+                  : "lg:col-span-5 xl:col-span-5"
               } space-y-4`}
             >
               {/* If in doc-split mode and pinned report exists, render document viewer */}
@@ -1842,6 +1828,7 @@ const Consultations: React.FC = () => {
                   <div className="flex items-center p-1 bg-slate-100 rounded-[18px] text-xs font-bold text-slate-500 shadow-inner">
                     <button
                       onClick={() => setInCallTab("chart")}
+                      aria-pressed={inCallTab === "chart"}
                       className={`flex-1 py-2.5 rounded-[14px] transition-all text-center flex items-center justify-center gap-1.5 ${
                         inCallTab === "chart"
                           ? "bg-white text-[#14213D] shadow-sm font-black"
@@ -1849,7 +1836,7 @@ const Consultations: React.FC = () => {
                       }`}
                     >
                       <Pill className="h-3.5 w-3.5 text-[#F2052C]" />
-                      <span>Digital Rx Pad</span>
+                      <span>Notes &amp; prescription</span>
                       {medications.length > 0 && (
                         <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-50 text-rose-600 font-mono font-bold">
                           {medications.length}
@@ -1859,6 +1846,7 @@ const Consultations: React.FC = () => {
 
                     <button
                       onClick={() => setInCallTab("reports")}
+                      aria-pressed={inCallTab === "reports"}
                       className={`flex-1 py-2.5 rounded-[14px] transition-all text-center flex items-center justify-center gap-1.5 ${
                         inCallTab === "reports"
                           ? "bg-white text-[#14213D] shadow-sm font-black"
@@ -1866,7 +1854,7 @@ const Consultations: React.FC = () => {
                       }`}
                     >
                       <FileText className="h-3.5 w-3.5 text-[#35B7C9]" />
-                      <span>Patient Reports</span>
+                      <span>Shared reports</span>
                       <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-[#35B7C9]/10 text-[#35B7C9] font-mono">
                         {sharedReports.length}
                       </span>
@@ -2230,9 +2218,10 @@ const Consultations: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <h2 className="text-2xl font-black text-[#14213D] tracking-tight">Consultation Concluded</h2>
+              <h2 className="text-2xl font-black text-[#14213D] tracking-tight">Visit completed</h2>
               <p className="text-xs text-slate-500 font-medium">
-                Encounter with <span className="font-bold text-[#14213D]">{selected.name}</span> completed and digital Rx issued.
+                Visit with <span className="font-bold text-[#14213D]">{selected.name}</span> completed.
+                {savedPrescriptionRef.current === selected.bookingId ? " Prescription saved." : " No prescription was issued."}
               </p>
             </div>
 
@@ -2271,6 +2260,7 @@ const Consultations: React.FC = () => {
             {/* Actions: Print PDF or Return to Queue */}
             <div className="flex items-center justify-center gap-3 pt-2">
               <Button
+                disabled={savedPrescriptionRef.current !== selected.bookingId}
                 variant="outline"
                 onClick={() =>
                   openPrescriptionPdf({
@@ -2323,9 +2313,9 @@ const Consultations: React.FC = () => {
                 <Stethoscope className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-lg font-black text-[#14213D] tracking-tight">Telehealth Virtual Clinic</h1>
+                <h1 className="text-lg font-black text-[#14213D] tracking-tight">Consultation queue</h1>
                 <p className="text-xs text-slate-400 font-medium">
-                  Clinical Intake, Patient Shared Health Reports & Encrypted Agora HD Suite
+                  Review bookings, admit patients, and open shared reports.
                 </p>
               </div>
             </div>
@@ -2377,12 +2367,7 @@ const Consultations: React.FC = () => {
               {/* 3 Queue Tabs */}
               <div className="flex items-center p-1 bg-slate-100 rounded-[14px] text-xs font-bold text-slate-500">
                 {(["Waiting", "Scheduled", "Completed"] as const).map((tab) => {
-                  const count = patients.filter((p) => {
-                    if (tab === "Waiting") return p.status === "Waiting" || p.status === "In Consultation";
-                    if (tab === "Scheduled") return p.status === "Scheduled" || p.status === "Postponed";
-                    if (tab === "Completed") return p.status === "Completed" || p.status === "Cancelled";
-                    return false;
-                  }).length;
+                  const count = queueCounts[tab];
 
                   const isActive = queueTab === tab;
 
@@ -2390,6 +2375,7 @@ const Consultations: React.FC = () => {
                     <button
                       key={tab}
                       onClick={() => handleSelectQueueTab(tab)}
+                      aria-pressed={isActive}
                       className={`flex-1 py-1.5 rounded-[11px] transition-all text-center flex items-center justify-center gap-1.5 ${
                         isActive ? "bg-white text-[#14213D] shadow-sm font-extrabold" : "hover:text-[#14213D]"
                       }`}
