@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,6 +75,8 @@ const EA_UserHeads = () => {
   const [filtered, setFiltered] = useState<UserHead[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const otpRequestInFlight = useRef(false);
+  const [otpAction, setOtpAction] = useState<"send" | "verify" | "resend" | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [otpDialogOpen, setOtpDialogOpen] = useState(false);
   const [pendingUser, setPendingUser] = useState<{
@@ -358,6 +360,9 @@ const EA_UserHeads = () => {
       return;
     }
 
+    if (otpRequestInFlight.current) return;
+    otpRequestInFlight.current = true;
+    setOtpAction("send");
     try {
       const selectedOrg = organizations.find(
         (o) => o.id === orgId || o._id === orgId
@@ -380,6 +385,9 @@ const EA_UserHeads = () => {
     } catch (err) {
       console.error(err);
       toast({ title: "Error creating User Head", variant: "destructive" });
+    } finally {
+      otpRequestInFlight.current = false;
+      setOtpAction(null);
     }
   };
 
@@ -387,6 +395,10 @@ const EA_UserHeads = () => {
   // Verify OTP
   // ================================
   const handleVerifyOtp = async () => {
+    if (!otp.trim()) return;
+    if (otpRequestInFlight.current) return;
+    otpRequestInFlight.current = true;
+    setOtpAction("verify");
     try {
       await verifyUserHead({ otp });
       toast({ title: "✅ User Head verified successfully" });
@@ -396,6 +408,9 @@ const EA_UserHeads = () => {
     } catch (err) {
       console.error(err);
       toast({ title: "Invalid or expired OTP", variant: "destructive" });
+    } finally {
+      otpRequestInFlight.current = false;
+      setOtpAction(null);
     }
   };
 
@@ -441,7 +456,7 @@ const EA_UserHeads = () => {
           </p>
         </div>
 
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog open={dialogOpen} onOpenChange={(open) => { if (!otpRequestInFlight.current) setDialogOpen(open); }}>
           <DialogTrigger asChild>
             <Button className="gradient-primary text-white">
               <Plus className="h-4 w-4 mr-2" />
@@ -578,14 +593,14 @@ const EA_UserHeads = () => {
               <Button variant="outline" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleSubmit}>Create</Button>
+              <Button onClick={handleSubmit} disabled={!!otpAction}>{otpAction === "send" ? "Sending…" : "Create"}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
 
       {/* OTP Dialog */}
-      <Dialog open={otpDialogOpen} onOpenChange={setOtpDialogOpen}>
+      <Dialog open={otpDialogOpen} onOpenChange={(open) => { if (!otpRequestInFlight.current) setOtpDialogOpen(open); }}>
         <DialogContent className="sm:max-w-[400px]">
           <DialogHeader>
             <DialogTitle>Verify OTP</DialogTitle>
@@ -605,7 +620,7 @@ const EA_UserHeads = () => {
             <Button variant="outline" onClick={() => setOtpDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleVerifyOtp}>Verify</Button>
+            <Button onClick={handleVerifyOtp} disabled={!!otpAction || !otp.trim()}>{otpAction === "verify" ? "Verifying…" : "Verify"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

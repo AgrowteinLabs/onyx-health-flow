@@ -211,19 +211,19 @@ const EA_Doctors = () => {
       const data = await listDoctorsAdmin();
       // Map API onboarding and account status fields to match existing UI status fields
       const mappedData = data.map((doc: any) => {
-        let computedStatus = "Pending Verification";
-        if (doc.accountStatus === "approved") {
-          computedStatus = "Active";
-        } else if (doc.accountStatus === "rejected") {
-          computedStatus = "Inactive";
-        } else if (doc.userStatus === "Inactive") {
-          computedStatus = "Suspended";
-        } else if (doc.onboardingStatus === "onboarding_pending") {
-          computedStatus = "Pending Verification";
-        }
+        const accessStatus = String(doc.userStatus ?? doc.userId?.status ?? "").toLowerCase();
+        const reportedStatus = String(doc.status ?? "").toLowerCase();
+        const accountStatus = String(doc.accountStatus ?? "").toLowerCase();
+        const accessDisabled = ["inactive", "suspended"].includes(accessStatus);
+        const suspended = [accessStatus, reportedStatus, accountStatus].includes("suspended");
+        const status = suspended ? "Suspended"
+          : accountStatus === "rejected" ? "Rejected"
+          : accessDisabled || reportedStatus === "inactive" ? (accountStatus === "approved" ? "Suspended" : "Inactive")
+          : accountStatus === "approved" || reportedStatus === "active" ? "Active"
+          : "Pending Verification";
         return {
           ...doc,
-          status: doc.status || computedStatus,
+          status,
         };
       });
       setDoctors(mappedData);
@@ -570,6 +570,7 @@ const EA_Doctors = () => {
                           <SelectItem value="all">Status: All</SelectItem>
                           <SelectItem value="Active">Active</SelectItem>
                           <SelectItem value="Pending Verification">Pending Verification</SelectItem>
+                          <SelectItem value="Rejected">Rejected</SelectItem>
                           <SelectItem value="Inactive">Inactive</SelectItem>
                           <SelectItem value="Suspended">Suspended</SelectItem>
                         </SelectContent>
@@ -614,7 +615,8 @@ const EA_Doctors = () => {
                           </Button>
                         )}
                         <Switch
-                          checked={d.status !== "Inactive" && d.status !== "Suspended"}
+                          checked={d.status === "Active"}
+                          disabled={d.status !== "Active" && d.status !== "Inactive"}
                           onCheckedChange={() => handleToggleStatus(d.id || d._id || "", d.status)}
                           title={d.status === "Inactive" ? "Activate" : "Deactivate"}
                         />
@@ -804,7 +806,7 @@ const EA_Doctors = () => {
             <Button variant="outline" className="rounded-xl text-xs font-bold" onClick={() => setReviewDialogOpen(false)}>
               Close Review
             </Button>
-            {(reviewDoctor?.status === "Pending Verification" || reviewDoctor?.status === "Inactive" || reviewDoctor?.status === "Suspended") && (
+            {reviewDoctor?.status === "Pending Verification" && (
               <Button 
                 variant="outline" 
                 className="border-rose-100 text-rose-600 hover:bg-rose-50 rounded-xl text-xs font-bold"
@@ -824,7 +826,7 @@ const EA_Doctors = () => {
                 Suspend Doctor
               </Button>
             )}
-            {reviewDoctor?.status !== "Active" && (
+            {reviewDoctor?.status === "Pending Verification" && (
               <Button 
                 className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs"
                 disabled={reviewActionLoading}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import StatCard from "@/components/dashboard/StatCard";
 import WelcomeBanner from "@/components/dashboard/WelcomeBanner";
@@ -90,6 +91,7 @@ const ExecutiveAdminDashboard = () => {
   const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [settlementsData, setSettlementsData] = useState<any>(null);
+  const payouts = settlementsData?.settlements ?? settlementsData?.ledger;
   const [settlementsLoading, setSettlementsLoading] = useState(true);
 
   const [orgOverview, setOrgOverview] = useState<
@@ -174,9 +176,9 @@ const ExecutiveAdminDashboard = () => {
     setAnalyticsLoading(true);
     try {
       const data = await getAnalyticsDashboard({ filter: "month" });
-      if (data?.overview) setAnalyticsData(data);
+      setAnalyticsData(data?.overview && data?.analytics ? data : null);
     } catch {
-      // Analytics failed silently — widgets will show fallback
+      setAnalyticsData(null);
     } finally {
       setAnalyticsLoading(false);
     }
@@ -186,9 +188,9 @@ const ExecutiveAdminDashboard = () => {
     setSettlementsLoading(true);
     try {
       const data = await getSettlements();
-      if (data) setSettlementsData(data);
+      setSettlementsData(data ?? null);
     } catch (err) {
-      console.error("Failed to load settlements data", err);
+      setSettlementsData(null);
     } finally {
       setSettlementsLoading(false);
     }
@@ -520,8 +522,14 @@ const ExecutiveAdminDashboard = () => {
                 ) : (
                   <div className="relative z-10">
                     <TrendingUp className="h-8 w-8 text-[#35B7C9] mb-3" />
-                    <p className="text-3xl font-black">{stats.organizations}</p>
-                    <p className="text-xs text-white/50 font-bold mt-1">Organizations active across platform</p>
+                    <p className="text-sm text-white/80">
+                      {analyticsLoading ? "Loading monthly insights…" : "Could not load monthly insights."}
+                    </p>
+                    {!analyticsLoading && (
+                      <Button size="sm" variant="outline" className="mt-3 text-slate-800" onClick={fetchAnalytics}>
+                        Retry
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -533,20 +541,19 @@ const ExecutiveAdminDashboard = () => {
                     <CreditCard className="h-5 w-5 text-emerald-500" />
                     <h3 className="text-base font-extrabold text-[#14213D]">Razorpay Settlements</h3>
                   </div>
-                  <Badge className="bg-emerald-50 text-emerald-600 border-none font-bold text-[9px]">Active Routing</Badge>
                 </div>
                 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="bg-slate-50/50 p-3 rounded-xl border border-slate-100/50">
                     <span className="text-[10px] text-slate-400 block font-bold">Total Payouts</span>
                     <span className="text-base font-extrabold text-[#14213D]">
-                      ₹{settlementsData?.totalPayouts ?? settlementsData?.totalVolume ?? "1,85,400"}
+                      {settlementsData?.totalPayouts == null ? "—" : `₹${settlementsData.totalPayouts}`}
                     </span>
                   </div>
                   <div className="bg-slate-50/50 p-3 rounded-xl border border-slate-100/50">
                     <span className="text-[10px] text-slate-400 block font-bold">Pending Review</span>
                     <span className="text-base font-extrabold text-amber-600">
-                      ₹{settlementsData?.pendingReview ?? "14,200"}
+                      {settlementsData?.pendingReview == null ? "—" : `₹${settlementsData.pendingReview}`}
                     </span>
                   </div>
                 </div>
@@ -555,13 +562,17 @@ const ExecutiveAdminDashboard = () => {
                   <span className="text-[10px] text-slate-400 block font-bold uppercase tracking-wider">Recent Linked Payouts</span>
                   {settlementsLoading ? (
                     <p className="text-xs text-slate-400 animate-pulse">Loading settlements...</p>
-                  ) : (settlementsData?.settlements ?? settlementsData?.ledger ?? [
-                    { doctor: "Dr. Sarah Jenkins", amount: "45200", status: "Settled" },
-                    { doctor: "Dr. Robert Chen", amount: "32000", status: "Settled" },
-                    { doctor: "Dr. Rohan Mehta", amount: "12500", status: "Pending Approval" }
-                  ]).slice(0, 3).map((pay: any, idx: number) => {
+                  ) : !Array.isArray(payouts) ? (
+                    <div role="alert" className="space-y-2 text-xs text-slate-600">
+                      <p>Could not load payouts.</p>
+                      <Button size="sm" variant="outline" onClick={fetchSettlements}>Retry</Button>
+                    </div>
+                  ) : payouts.length === 0 ? (
+                    <p className="text-xs text-slate-600">No payouts recorded.</p>
+                  ) : payouts.slice(0, 3).map((pay: any, idx: number) => {
                     const docName = pay.doctor || pay.doctorName || "Doctor Payout";
-                    const isSettled = pay.status === "Settled" || pay.status === "success" || pay.status === "Confirmed" || !pay.status;
+                    const isSettled = typeof pay.status === "string" && pay.status.toLowerCase() === "settled";
+                    const amount = pay.amount ?? pay.payoutAmount;
                     return (
                       <div key={idx} className="flex items-center justify-between text-xs p-2 rounded-lg bg-white/40 border border-white/50">
                         <div>
@@ -571,12 +582,12 @@ const ExecutiveAdminDashboard = () => {
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="font-extrabold text-[#14213D]">₹{Number(pay.amount || pay.payoutAmount || 0).toLocaleString("en-IN")}</p>
+                          <p className="font-extrabold text-[#14213D]">{amount == null ? "Amount unavailable" : `₹${Number(amount).toLocaleString("en-IN")}`}</p>
                           <span className={cn(
                             "text-[8px] font-extrabold",
                             isSettled ? "text-emerald-500" : "text-amber-500"
                           )}>
-                            {isSettled ? "Settled" : (pay.status || "Pending Approval")}
+                            {isSettled ? "Settled" : (pay.status || "Status unavailable")}
                           </span>
                         </div>
                       </div>

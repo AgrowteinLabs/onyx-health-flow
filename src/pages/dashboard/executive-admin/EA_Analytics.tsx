@@ -24,7 +24,6 @@ import {
   FileSignature,
   CalendarDays,
   ActivitySquare,
-  Sparkles,
   Stethoscope,
   AlertCircle
 } from "lucide-react";
@@ -47,78 +46,10 @@ import { listDoctorsAdmin } from "@/services/doctor.service";
 
 const COLORS = ["#8884d8", "#82ca9d", "#ffc658", "#ff8042", "#0088fe"];
 
-const MOCK_DATA: AnalyticsData = {
-  overview: {
-    totalPatients: 125,
-    male: 45,
-    female: 60,
-    boys: 12,
-    girls: 8,
-    other: 0,
-    totalTests: 240,
-    totalAppointments: 125,
-    booked: 10,
-    completed: 105,
-    inProgress: 10,
-    totalPrescriptions: 115,
-    dailyPrescriptions: 2,
-    weeklyPrescriptions: 24,
-    monthlyPrescriptions: 98,
-  },
-  analytics: {
-    patientsDistribution: {
-      genderDistribution: {
-        male: 45,
-        female: 60,
-        boys: 12,
-        girls: 8,
-        other: 0,
-      },
-      ageDistribution: {
-        children: 20,
-        teens: 15,
-        adults: 75,
-        seniors: 15,
-      },
-      timeline: {
-        "05-10": 5,
-        "05-11": 8,
-        "05-12": 12,
-        "05-13": 14,
-        "05-14": 11,
-        "05-15": 19,
-        "05-16": 16,
-      },
-    },
-    appointmentsStatus: {
-      booked: 10,
-      completed: 105,
-      inProgress: 10,
-    },
-    topFiveSymptoms: [
-      { name: "Fever", count: 48 },
-      { name: "Cough", count: 32 },
-      { name: "Headache", count: 25 },
-      { name: "Body Pain", count: 18 },
-      { name: "Chills", count: 15 },
-    ],
-    mostCommonSymptoms: "Fever",
-    topFiveDiagnosis: [
-      { name: "Common Cold", count: 36 },
-      { name: "Hypertension", count: 28 },
-      { name: "Bronchitis", count: 14 },
-      { name: "Anemia", count: 9 },
-      { name: "Gastroenteritis", count: 7 },
-    ],
-    mostCommonDiagnosis: "Common Cold",
-  },
-};
-
 const EA_Analytics = () => {
   const { toast } = useToast();
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [usingMock, setUsingMock] = useState(false);
   const [filter, setFilter] = useState<"today" | "week" | "month" | "custom">("month");
   
   // Custom date bounds (default to last 30 days)
@@ -179,14 +110,11 @@ const EA_Analytics = () => {
       // If we got success status but empty/incomplete response
       if (response && response.overview) {
         setData(response);
-        setUsingMock(false);
       } else {
         throw new Error("Invalid metrics format");
       }
-    } catch (err) {
-      console.warn("⚠️ Analytics API failed or is offline. Using mock telemetry fallback data.");
-      setData(MOCK_DATA);
-      setUsingMock(true);
+    } catch {
+      setData(null);
     } finally {
       setLoading(false);
     }
@@ -205,7 +133,7 @@ const EA_Analytics = () => {
     }
   };
 
-  if (loading || !data) {
+  if (loading) {
     return (
       <div className="space-y-6 animate-pulse p-4 md:p-8">
         <div className="h-10 w-64 bg-gray-200/50 rounded-xl mb-4" />
@@ -218,6 +146,18 @@ const EA_Analytics = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="h-80 bg-gray-200/50 rounded-[30px] lg:col-span-2" />
           <div className="h-80 bg-gray-200/50 rounded-[30px]" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div role="alert" className="space-y-3 rounded-xl border bg-white p-6">
+        <h1 className="text-xl font-bold">Analytics</h1>
+        <p className="text-sm text-muted-foreground">Could not load data for the selected date range.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={fetchAnalytics}>Retry</Button>
         </div>
       </div>
     );
@@ -256,11 +196,7 @@ const EA_Analytics = () => {
           </h1>
           <p className="text-lg text-gray-500 font-medium flex items-center gap-2">
             Real-time clinical and operational business intelligence 
-            {usingMock && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-[#fef7e0] text-[#b06000] border border-[#fce8b2]">
-                <Sparkles className="h-3 w-3 animate-spin" /> Sandbox Demo Mode
-              </span>
-            )}
+
           </p>
         </div>
 

@@ -20,7 +20,6 @@ import {
   Activity,
   ArrowLeft,
   CalendarDays,
-  Sparkles,
   Download,
   FileSpreadsheet,
   FileText,
@@ -52,54 +51,6 @@ import {
 
 const COLORS = ["#8884d8", "#82ca9d", "#ffc658", "#ff8042", "#0088fe", "#a78bfa", "#f472b6"];
 
-const MOCK_DATA: MachineAnalyticsSummary = {
-  machineNickName: "Onyx Baner (Sandbox Device)",
-  machineId: "mock-onyx-baner-id",
-  dateRange: {
-    startDate: "01-01-2025",
-    endDate: "31-12-2026",
-  },
-  userCount: 432,
-  testCount: 989,
-  testsPerDevice: [
-    {
-      deviceId: "dev-h-usb",
-      count: 618,
-      deviceName: "Height-USB",
-      price: 10.0,
-      subtotal: 6180.0,
-    },
-    {
-      deviceId: "dev-spo2",
-      count: 142,
-      deviceName: "SPO2",
-      price: 15.0,
-      subtotal: 2130.0,
-    },
-    {
-      deviceId: "dev-glucose",
-      count: 120,
-      deviceName: "Blood Glucose",
-      price: 25.0,
-      subtotal: 3000.0,
-    },
-    {
-      deviceId: "dev-visc",
-      count: 85,
-      deviceName: "Visceral Fat",
-      price: 20.0,
-      subtotal: 1700.0,
-    },
-    {
-      deviceId: "dev-ecg",
-      count: 24,
-      deviceName: "ECG",
-      price: 50.0,
-      subtotal: 1200.0,
-    },
-  ],
-};
-
 const EA_MachineAnalytics = () => {
   const { productId } = useParams<{ productId: string }>();
   const navigate = useNavigate();
@@ -107,7 +58,6 @@ const EA_MachineAnalytics = () => {
 
   const [data, setData] = useState<MachineAnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [usingMock, setUsingMock] = useState(false);
   const [filter, setFilter] = useState<"today" | "week" | "month" | "custom">("month");
 
   // Custom date inputs
@@ -157,22 +107,11 @@ const EA_MachineAnalytics = () => {
 
       if (response && (response.testCount !== undefined || response.testsPerDevice)) {
         setData(response);
-        setUsingMock(false);
       } else {
         throw new Error("Invalid format received");
       }
-    } catch (err) {
-      console.warn("⚠️ Machine Analytics API failed. Falling back to sandbox telemetry.");
-      // Enhance mock details with correct productId and display range
-      setData({
-        ...MOCK_DATA,
-        machineId: productId,
-        dateRange: {
-          startDate: range.startDate || "01-01-2025",
-          endDate: range.endDate || "31-12-2026",
-        },
-      });
-      setUsingMock(true);
+    } catch {
+      setData(null);
     } finally {
       setLoading(false);
     }
@@ -270,7 +209,7 @@ const EA_MachineAnalytics = () => {
     }
   };
 
-  if (loading || !data) {
+  if (loading) {
     return (
       <div className="space-y-6 animate-pulse p-4 md:p-8">
         <div className="flex items-center gap-4">
@@ -286,6 +225,19 @@ const EA_MachineAnalytics = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
           <div className="h-80 bg-gray-200/50 rounded-[30px]" />
           <div className="h-80 bg-gray-200/50 rounded-[30px]" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div role="alert" className="space-y-3 rounded-xl border bg-white p-6">
+        <h1 className="text-xl font-bold">Device analytics</h1>
+        <p className="text-sm text-muted-foreground">Could not load data for the selected date range.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={fetchMachineAnalytics}>Retry</Button>
+          <Button variant="outline" onClick={() => navigate("/dashboard/executive-admin/devices")}>Back to devices</Button>
         </div>
       </div>
     );
@@ -320,11 +272,7 @@ const EA_MachineAnalytics = () => {
             </h1>
             <p className="text-lg text-gray-500 font-medium flex items-center gap-2">
               Machine ID: <span className="font-mono text-sm bg-gray-100 px-2 py-0.5 rounded text-gray-600">{data.machineId}</span>
-              {usingMock && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-[#fef7e0] text-[#b06000] border border-[#fce8b2]">
-                  <Sparkles className="h-3 w-3 animate-spin" /> Sandbox Demo Mode
-                </span>
-              )}
+
             </p>
           </div>
 

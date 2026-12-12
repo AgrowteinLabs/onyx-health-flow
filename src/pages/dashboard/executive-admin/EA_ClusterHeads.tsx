@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Card,
   CardContent,
@@ -76,6 +76,8 @@ const EA_ClusterHeads = () => {
   const [filtered, setFiltered] = useState<ClusterHead[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const otpRequestInFlight = useRef(false);
+  const [otpAction, setOtpAction] = useState<"send" | "verify" | "resend" | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [verifyDialog, setVerifyDialog] = useState(false);
   const [otpCode, setOtpCode] = useState("");
@@ -174,12 +176,18 @@ const EA_ClusterHeads = () => {
 
   const handleResendOtp = async () => {
     if (timer > 0) return;
+    if (otpRequestInFlight.current) return;
+    otpRequestInFlight.current = true;
+    setOtpAction("resend");
     try {
       await resendOtp(formData.phone_country && formData.phone_number ? [formData.phone_country, formData.phone_number] : [formData.phone_country || "91", createdPhone.slice(-createdPhone.length + (formData.phone_country?.length || 2))]);
       setTimer(30);
       toast({ title: "OTP Resent", description: "A new code has been sent to your phone." });
     } catch (err) {
       toast({ title: "Failed to resend OTP", variant: "destructive" });
+    } finally {
+      otpRequestInFlight.current = false;
+      setOtpAction(null);
     }
   };
 
@@ -291,6 +299,9 @@ const EA_ClusterHeads = () => {
       return;
     }
 
+    if (otpRequestInFlight.current) return;
+    otpRequestInFlight.current = true;
+    setOtpAction("send");
     try {
       const payload = {
         phone_number: [phone_country, phone_number],
@@ -316,6 +327,9 @@ const EA_ClusterHeads = () => {
     } catch (err) {
       console.error(err);
       toast({ title: "Error creating cluster head", variant: "destructive" });
+    } finally {
+      otpRequestInFlight.current = false;
+      setOtpAction(null);
     }
   };
 
@@ -325,6 +339,9 @@ const EA_ClusterHeads = () => {
       toast({ title: "Enter OTP code", variant: "destructive" });
       return;
     }
+    if (otpRequestInFlight.current) return;
+    otpRequestInFlight.current = true;
+    setOtpAction("verify");
     try {
       await verifyClusterHead({
         otp: otpCode,
@@ -336,6 +353,9 @@ const EA_ClusterHeads = () => {
     } catch (err) {
       console.error(err);
       toast({ title: "Invalid or expired OTP", variant: "destructive" });
+    } finally {
+      otpRequestInFlight.current = false;
+      setOtpAction(null);
     }
   };
 
@@ -376,7 +396,7 @@ const EA_ClusterHeads = () => {
           </p>
         </div>
 
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog open={dialogOpen} onOpenChange={(open) => { if (!otpRequestInFlight.current) setDialogOpen(open); }}>
           <DialogTrigger asChild>
             <Button className="gradient-primary text-white rounded-2xl h-12 px-8 font-bold shadow-lg transition-all active:scale-95">
               <Plus className="h-5 w-5 mr-2" /> Add Cluster Head
@@ -497,7 +517,7 @@ const EA_ClusterHeads = () => {
               <Button variant="ghost" onClick={() => setDialogOpen(false)} className="rounded-xl font-bold h-12 px-6">
                 Cancel
               </Button>
-              <Button onClick={handleSubmit} className="gradient-primary text-white rounded-xl h-12 px-10 font-bold shadow-lg">
+              <Button onClick={handleSubmit} disabled={!!otpAction} className="gradient-primary text-white rounded-xl h-12 px-10 font-bold shadow-lg">
                 Finalize & Send OTP
               </Button>
             </DialogFooter>
@@ -626,7 +646,7 @@ const EA_ClusterHeads = () => {
       </Dialog>
 
       {/* OTP Verification */}
-      <Dialog open={verifyDialog} onOpenChange={setVerifyDialog}>
+      <Dialog open={verifyDialog} onOpenChange={(open) => { if (!otpRequestInFlight.current) setVerifyDialog(open); }}>
         <DialogContent className="glass-panel border-none shadow-2xl sm:max-w-[400px] rounded-[30px] p-8 text-center">
           <DialogHeader>
             <DialogTitle className="text-3xl font-extrabold text-[#2d3748]">Verify Identity</DialogTitle>
@@ -641,13 +661,13 @@ const EA_ClusterHeads = () => {
               maxLength={6}
             />
           </div>
-          <Button onClick={handleVerify} className="w-full gradient-primary text-white rounded-2xl h-14 text-lg font-bold shadow-xl active:scale-95">
+          <Button onClick={handleVerify} disabled={!!otpAction || !otpCode.trim()} className="w-full gradient-primary text-white rounded-2xl h-14 text-lg font-bold shadow-xl active:scale-95">
             <KeyRound className="h-6 w-6 mr-3" /> Activate Account
           </Button>
           <div className="mt-6">
             <button
               onClick={handleResendOtp}
-              disabled={timer > 0}
+              disabled={timer > 0 || !!otpAction}
               className={cn(
                 "text-sm font-bold transition-all",
                 timer > 0 ? "text-gray-400 cursor-not-allowed" : "text-primary hover:underline"

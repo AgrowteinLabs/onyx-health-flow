@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,6 +70,8 @@ const EA_Nurses = () => {
   const [search, setSearch] = useState("");
 
   // dialog + form states
+  const otpRequestInFlight = useRef(false);
+  const [otpAction, setOtpAction] = useState<"send" | "verify" | "resend" | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pendingNurse, setPendingNurse] = useState<any>(null);
   const [otp, setOtp] = useState("");
@@ -315,6 +317,9 @@ const EA_Nurses = () => {
     if (!orgId) { toast({ title: "Please select an organization", variant: "destructive" }); return; }
     if (devices.length === 0) { toast({ title: "Please select at least one device", variant: "destructive" }); return; }
 
+    if (otpRequestInFlight.current) return;
+    otpRequestInFlight.current = true;
+    setOtpAction("send");
     try {
       const selectedOrgCode = selectedOrg?.organizationCode || orgId;
       const payload = {
@@ -334,6 +339,9 @@ const EA_Nurses = () => {
     } catch (err) {
       console.error(err);
       toast({ title: "Error creating nurse", variant: "destructive" });
+    } finally {
+      otpRequestInFlight.current = false;
+      setOtpAction(null);
     }
   };
 
@@ -346,6 +354,9 @@ const EA_Nurses = () => {
       return;
     }
 
+    if (otpRequestInFlight.current) return;
+    otpRequestInFlight.current = true;
+    setOtpAction("verify");
     try {
       await apiRequest("/api/auth/create/verify-nurse", {
         method: "POST",
@@ -370,6 +381,9 @@ const EA_Nurses = () => {
     } catch (err) {
       console.error(err);
       toast({ title: "Failed to verify OTP", variant: "destructive" });
+    } finally {
+      otpRequestInFlight.current = false;
+      setOtpAction(null);
     }
   };
 
@@ -419,7 +433,7 @@ const EA_Nurses = () => {
           </p>
         </div>
 
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog open={dialogOpen} onOpenChange={(open) => { if (!otpRequestInFlight.current) setDialogOpen(open); }}>
           <DialogTrigger asChild>
             <Button className="gradient-primary text-white">
               <Plus className="h-4 w-4 mr-2" />
@@ -595,16 +609,17 @@ const EA_Nurses = () => {
                 <>
                   <Button
                     variant="outline"
-                    onClick={() => setDialogOpen(false)}
+                    disabled={!!otpAction} onClick={() => setDialogOpen(false)}
                   >
                     Cancel
                   </Button>
-                  <Button onClick={handleCreate}>Next</Button>
+                  <Button onClick={handleCreate} disabled={!!otpAction}>{otpAction === "send" ? "Sending…" : "Next"}</Button>
                 </>
               ) : (
                 <>
                   <Button
                     variant="outline"
+                    disabled={!!otpAction}
                     onClick={() => {
                       setStep("form");
                       setOtp("");
@@ -612,7 +627,7 @@ const EA_Nurses = () => {
                   >
                     Back
                   </Button>
-                  <Button onClick={handleVerifyOtp}>Verify</Button>
+                  <Button onClick={handleVerifyOtp} disabled={!!otpAction || !otp.trim()}>{otpAction === "verify" ? "Verifying…" : "Verify"}</Button>
                 </>
               )}
             </DialogFooter>

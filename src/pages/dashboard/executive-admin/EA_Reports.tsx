@@ -60,8 +60,11 @@ const EA_Reports = () => {
   // ================================
   // Fetch All Reports
   // ================================
+  const [reportsError, setReportsError] = useState(false);
+
   const fetchReports = async () => {
     setLoading(true);
+    setReportsError(false);
     try {
       let endpoint = "/api/report/all";
       if (userRole === "user") {
@@ -74,6 +77,7 @@ const EA_Reports = () => {
       setReports(list);
       setFiltered(list);
     } catch (err) {
+      setReportsError(true);
       console.error(err);
       toast({ title: "Failed to load reports", variant: "destructive" });
     } finally {
@@ -81,13 +85,17 @@ const EA_Reports = () => {
     }
   };
 
+  const [consultationsError, setConsultationsError] = useState(false);
+
   const fetchConsultations = async () => {
     setConsultationsLoading(true);
+    setConsultationsError(false);
     try {
       const list = await listConsultationsReport();
       setConsultations(list);
       setFilteredConsultations(list);
     } catch (err) {
+      setConsultationsError(true);
       console.error(err);
     } finally {
       setConsultationsLoading(false);
@@ -289,6 +297,11 @@ const EA_Reports = () => {
               <div className="text-center py-8 text-muted-foreground">
                 Loading reports...
               </div>
+            ) : reportsError ? (
+              <div role="alert" className="space-y-2 py-8 text-center text-muted-foreground">
+                <p>Could not load reports.</p>
+                <Button variant="outline" onClick={fetchReports}>Retry</Button>
+              </div>
             ) : filtered.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 No reports found
@@ -381,6 +394,11 @@ const EA_Reports = () => {
             consultationsLoading ? (
               <div className="text-center py-8 text-muted-foreground">
                 Loading consultations ledger...
+              </div>
+            ) : consultationsError ? (
+              <div role="alert" className="space-y-2 py-8 text-center text-muted-foreground">
+                <p>Could not load consultation history.</p>
+                <Button variant="outline" onClick={fetchConsultations}>Retry</Button>
               </div>
             ) : filteredConsultations.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
