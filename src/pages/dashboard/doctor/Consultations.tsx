@@ -67,7 +67,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/api-request";
 import { listBookings, updateBookingStatus } from "@/services/booking.service";
 import { getProfiles, createProfile } from "@/services/profile.service";
-import { createPrescription, getSharedReports, agreeReportAccess, completeBooking } from "@/services/doctor.service";
+import { createPrescription, getSharedReports, agreeReportAccess, completeBooking, getDoctorAvailability } from "@/services/doctor.service";
 import AgoraRTC, { IAgoraRTCClient, ICameraVideoTrack, IMicrophoneAudioTrack } from "agora-rtc-sdk-ng";
 import { openPrescriptionPdf } from "@/utils/prescriptionPdf";
 import { DevicePermissionsModal } from "@/components/shared/DevicePermissionsModal";
@@ -206,6 +206,7 @@ const Consultations: React.FC = () => {
   const [patients, setPatients] = useState<PatientRecord[]>([]);
   const [selected, setSelected] = useState<PatientRecord | null>(null);
   const [loading, setLoading] = useState(false);
+  const [availability, setAvailability] = useState<"checking" | "online" | "paused" | "unavailable">("checking");
   const [searchQuery, setSearchQuery] = useState("");
   const [queueTab, setQueueTab] = useState<"Waiting" | "Scheduled" | "Completed">("Waiting");
 
@@ -326,6 +327,9 @@ const Consultations: React.FC = () => {
   const [remoteUserConnected, setRemoteUserConnected] = useState(false);
   const [remoteVideoTrackActive, setRemoteVideoTrackActive] = useState(false);
   const [isRealCall, setIsRealCall] = useState(false);
+  const [roomJoined, setRoomJoined] = useState(false);
+  const [micStatus, setMicStatus] = useState<"starting" | "ready" | "unavailable">("starting");
+  const [cameraStatus, setCameraStatus] = useState<"starting" | "ready" | "unavailable">("starting");
   const callDurationRef = useRef(0);
 
   // Quick Register Walk-In Patient Form
@@ -627,6 +631,38 @@ const Consultations: React.FC = () => {
     };
   }, [fetchConsultationsData]);
 
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+
+    const refreshAvailability = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const result = await getDoctorAvailability();
+        if (active) {
+          setAvailability(
+            result?.isAvailable === true ? "online" :
+              result?.isAvailable === false ? "paused" : "unavailable"
+          );
+        }
+      } catch {
+        if (active) setAvailability("unavailable");
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void refreshAvailability();
+    const interval = window.setInterval(refreshAvailability, 30_000);
+    window.addEventListener("focus", refreshAvailability);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshAvailability);
+    };
+  }, []);
+
   // Sync diagnosis and notes whenever active patient changes
   useEffect(() => {
     if (selected) {
@@ -900,6 +936,44 @@ const Consultations: React.FC = () => {
   /* ============================================================
      AGORA RTC CALL ENGINE
   ============================================================ */
+  const startLocalDevice = async (client: IAgoraRTCClient, device: "mic" | "camera") => {
+    const setStatus = device === "mic" ? setMicStatus : setCameraStatus;
+    setStatus("starting");
+    let track: IMicrophoneAudioTrack | ICameraVideoTrack | undefined;
+    try {
+      if (device === "mic") {
+        const audio = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true });
+        track = audio;
+        if (!micActive) await audio.setEnabled(false);
+      } else {
+        const video = await AgoraRTC.createCameraVideoTrack({ encoderConfig: "720p_1" });
+        track = video;
+        if (!cameraActive) await video.setEnabled(false);
+      }
+      if (clientRef.current !== client) {
+        track.close();
+        return;
+      }
+      await client.publish(track);
+      if (clientRef.current !== client) {
+        track.close();
+        return;
+      }
+      if (device === "mic") {
+        localAudioRef.current = track as IMicrophoneAudioTrack;
+      } else {
+        const video = track as ICameraVideoTrack;
+        localVideoRef.current = video;
+        const preview = document.getElementById("local-video-container");
+        if (preview && cameraActive) video.play(preview);
+      }
+      setStatus("ready");
+    } catch {
+      track?.close();
+      if (clientRef.current === client) setStatus("unavailable");
+    }
+  };
+
   const startAgoraCall = async (
     appId: string,
     channelName: string,
@@ -909,6 +983,9 @@ const Consultations: React.FC = () => {
   ) => {
     try {
       setIsRealCall(true);
+      setRoomJoined(false);
+      setMicStatus("starting");
+      setCameraStatus("starting");
       setRemoteUserConnected(false);
       setRemoteVideoTrackActive(false);
 
@@ -980,42 +1057,14 @@ const Consultations: React.FC = () => {
 
       await client.join(appId, channelName, token, Number(userUid));
 
-      // Initialize doctor hardware audio & camera
-      try {
-        const localAudio = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true });
-        localAudioRef.current = localAudio;
-        const localVideo = await AgoraRTC.createCameraVideoTrack({ encoderConfig: "720p_1" });
-        localVideoRef.current = localVideo;
-
-        await client.publish([localAudio, localVideo]);
-
-        setTimeout(() => {
-          try {
-            const localContainer = document.getElementById("local-video-container");
-            if (localContainer) {
-              localContainer.innerHTML = "";
-              localVideo.play(localContainer);
-            }
-          } catch (e) {
-            console.warn("[Agora RTC] Local preview play note:", e);
-          }
-        }, 50);
-
-        if (!micActive) await localAudio.setEnabled(false);
-        if (!cameraActive) await localVideo.setEnabled(false);
-
-        toast({ title: "Connected to Encrypted Telehealth Suite" });
-      } catch (mediaErr) {
-        console.warn("[Agora RTC] Permission note:", mediaErr);
-        toast({
-          title: "Audio/Video Notice",
-          description: "Operating in receive-only mode or device permissions pending.",
-        });
-      }
+      setRoomJoined(true);
+      void startLocalDevice(client, "mic");
+      void startLocalDevice(client, "camera");
 
       callDurationRef.current = 0;
     } catch (err) {
       setIsRealCall(false);
+      setRoomJoined(false);
       throw err;
     }
   };
@@ -1135,6 +1184,7 @@ const Consultations: React.FC = () => {
       clientRef.current = null;
       if (client) await client.leave().catch(() => undefined);
       activeEncounterRef.current = "";
+      setRoomJoined(false);
 
       // Update patient status to Completed
       setPatients((prev) =>
@@ -1169,6 +1219,7 @@ const Consultations: React.FC = () => {
     clientRef.current = null;
     if (client) await client.leave().catch(() => undefined);
     activeEncounterRef.current = "";
+    setRoomJoined(false);
     setWorkflowPhase("queue");
     void fetchConsultationsData();
   };
@@ -1296,7 +1347,7 @@ const Consultations: React.FC = () => {
   }, [patients, searchQuery, queueTab]);
 
   const isEncounter = workflowPhase === "encounter" && !!selected;
-  const connectionLabel = joiningBookingId ? "Connecting" : remoteUserConnected ? "Patient connected" : "Waiting for patient";
+  const connectionLabel = remoteUserConnected ? "Patient connected" : "Waiting for patient";
   const queueCounts = {
     Waiting: patients.filter((p) => p.status === "Waiting" || p.status === "In Consultation").length,
     Scheduled: patients.filter((p) => p.status === "Scheduled" || p.status === "Postponed").length,
@@ -1363,7 +1414,7 @@ const Consultations: React.FC = () => {
                     <Badge role="status" className={remoteUserConnected
                       ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
                       : "border-amber-400/30 bg-amber-500/15 text-amber-200"}>
-                      {connectionLabel}
+                      {roomJoined ? connectionLabel : "Joining room…"}
                     </Badge>
                   </div>
                   <p className="text-[11px] text-slate-400 font-medium truncate max-w-md">
@@ -1462,14 +1513,29 @@ const Consultations: React.FC = () => {
               {/* Conclude Button */}
               <Button
                 onClick={handleConcludeEncounter}
-                disabled={concludingConsultation}
-                className="bg-gradient-to-r from-[#F2052C] via-[#FF3355] to-[#F2052C] hover:opacity-95 text-white font-black text-xs h-10 px-5 rounded-[14px] shadow-lg shadow-[#F2052C]/30 flex items-center gap-2 transform active:scale-95 transition-all"
+                disabled={concludingConsultation || !roomJoined}
+                variant="destructive"
+                className="h-10 gap-2 rounded-xl px-4 text-sm"
               >
                 <CheckCircle2 className="h-4 w-4" />
                 {concludingConsultation ? "Finishing visit…" : "Finish visit"}
               </Button>
             </div>
           </div>
+
+          <section aria-label="Call and device status" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+            <span role="status" className="font-medium text-slate-800">{roomJoined ? "In room" : "Joining room…"}</span>
+            <span className="text-slate-600">Mic {micStatus === "ready" ? (micActive ? "on" : "muted") : micStatus}</span>
+            <span className="text-slate-600">Camera {cameraStatus === "ready" ? (cameraActive ? "on" : "off") : cameraStatus}</span>
+            {(micStatus === "unavailable" || cameraStatus === "unavailable") && (
+              <Button variant="outline" size="sm" onClick={() => {
+                const client = clientRef.current;
+                if (!client) return;
+                if (micStatus === "unavailable") void startLocalDevice(client, "mic");
+                if (cameraStatus === "unavailable") void startLocalDevice(client, "camera");
+              }}>Retry devices</Button>
+            )}
+          </section>
 
           {/* Harmonized Split Stage: Video Feed + Live Clinical Companion */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -1663,6 +1729,8 @@ const Consultations: React.FC = () => {
                     variant="ghost"
                     size="icon"
                     onClick={toggleMic}
+                    aria-label={micActive ? "Mute microphone" : "Unmute microphone"}
+                    disabled={micStatus !== "ready"}
                     className={`rounded-full h-11 w-11 transition-all ${
                       micActive
                         ? "bg-white/10 hover:bg-white/20 text-white ring-1 ring-white/15"
@@ -1678,6 +1746,8 @@ const Consultations: React.FC = () => {
                     variant="ghost"
                     size="icon"
                     onClick={toggleCamera}
+                    aria-label={cameraActive ? "Turn off camera" : "Turn on camera"}
+                    disabled={cameraStatus !== "ready"}
                     className={`rounded-full h-11 w-11 transition-all ${
                       cameraActive
                         ? "bg-white/10 hover:bg-white/20 text-white ring-1 ring-white/15"
@@ -1737,7 +1807,7 @@ const Consultations: React.FC = () => {
                   {/* Conclude Encounter Button */}
                   <Button
                     onClick={handleConcludeEncounter}
-                    disabled={concludingConsultation}
+                    disabled={concludingConsultation || !roomJoined}
                     className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs h-11 px-5 rounded-full shadow-lg shadow-rose-600/40 flex items-center gap-2 transform active:scale-95 transition-all"
                   >
                     <PhoneOff className="h-4 w-4" />
@@ -2313,7 +2383,7 @@ const Consultations: React.FC = () => {
                 <Stethoscope className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-lg font-black text-[#14213D] tracking-tight">Consultation queue</h1>
+                <h1 className="text-lg font-black text-[#14213D] tracking-tight">Video Visit Queue</h1>
                 <p className="text-xs text-slate-400 font-medium">
                   Review bookings, admit patients, and open shared reports.
                 </p>
@@ -2321,6 +2391,21 @@ const Consultations: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              <span
+                role="status"
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                  availability === "online" ? "bg-emerald-50 text-emerald-800" :
+                    availability === "paused" ? "bg-amber-50 text-amber-900" : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-current" />
+                {{
+                  checking: "Checking live availability",
+                  online: "Accepting live calls",
+                  paused: "Live calls paused",
+                  unavailable: "Live availability unavailable",
+                }[availability]}
+              </span>
               <Button
                 variant="outline"
                 onClick={() => setPermissionsModalOpen(true)}

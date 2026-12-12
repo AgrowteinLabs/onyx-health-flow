@@ -262,12 +262,12 @@ const NAV: Record<string, any[]> = {
         path: "/dashboard/doctor",
       },
       {
-        label: "Schedule & Availability",
+        label: "Appointments & Working Hours",
         icon: Calendar,
         path: "/dashboard/doctor/schedule",
       },
       {
-        label: "Video Consultations",
+        label: "Video Visit Queue",
         icon: Video,
         path: "/dashboard/doctor/consultations",
       },

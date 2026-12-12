@@ -332,86 +332,7 @@ const Schedule = () => {
 
         setAppointments(mapped);
       } else {
-        // Realistic sample appointments anchored to the current week
-        const todayStr = toLocalDateStr(new Date());
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const tomorrowStr = toLocalDateStr(tomorrow);
-
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStr = toLocalDateStr(yesterday);
-
-        const samples: AppointmentSlot[] = [
-          {
-            id: "s-1",
-            patient: "Rajesh Kumar",
-            time: "09:30",
-            duration: 30,
-            type: "Follow-up",
-            status: "Confirmed",
-            day: new Date().getDay(),
-            dateStr: todayStr,
-            avatar: "RK",
-          },
-          {
-            id: "s-2",
-            patient: "Sunita Patel",
-            time: "11:00",
-            duration: 45,
-            type: "Consultation",
-            status: "Urgent",
-            day: new Date().getDay(),
-            dateStr: todayStr,
-            avatar: "SP",
-          },
-          {
-            id: "s-3",
-            patient: "Amitabh Sen",
-            time: "14:00",
-            duration: 30,
-            type: "Second Opinion",
-            status: "Pending",
-            day: new Date().getDay(),
-            dateStr: todayStr,
-            avatar: "AS",
-          },
-          {
-            id: "s-4",
-            patient: "Pooja Hegde",
-            time: "16:00",
-            duration: 30,
-            type: "Routine Check",
-            status: "Completed",
-            day: yesterday.getDay(),
-            dateStr: yesterdayStr,
-            avatar: "PH",
-          },
-          {
-            id: "s-5",
-            patient: "Deepak Chopra",
-            time: "10:00",
-            duration: 30,
-            type: "Consultation",
-            status: "Confirmed",
-            day: tomorrow.getDay(),
-            dateStr: tomorrowStr,
-            avatar: "DC",
-          },
-          {
-            id: "s-6",
-            patient: "Ananya Roy",
-            time: "08:30",
-            duration: 15,
-            type: "Consultation",
-            status: "Expired",
-            day: yesterday.getDay(),
-            dateStr: yesterdayStr,
-            avatar: "AR",
-          },
-        ];
-
-        setAppointments(samples);
+        setAppointments([]);
       }
     } catch (err) {
       console.warn("Could not load schedule bookings from API:", err);
@@ -652,7 +573,7 @@ const Schedule = () => {
               <Calendar className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-black text-[#14213D] tracking-tight">Doctor Clinical Schedule</h1>
+              <h1 className="text-xl font-black text-[#14213D] tracking-tight">Appointments &amp; Working Hours</h1>
               <p className="text-xs text-slate-400 font-semibold">
                 {weekDates[0].toLocaleDateString("en-US", { month: "short", day: "numeric" })} –{" "}
                 {weekDates[6].toLocaleDateString("en-US", {
@@ -977,7 +898,7 @@ const Schedule = () => {
                           }
                           className="w-full h-7 text-[11px] font-bold bg-[#14213D] hover:bg-[#1E2E4E] text-white border-none rounded-[10px] shadow-xs flex items-center justify-center gap-1"
                         >
-                          <Video className="h-3 w-3 text-[#35B7C9]" /> Enter Room
+                          <Video className="h-3 w-3 text-[#35B7C9]" /> Open Video Visit
                         </Button>
                       </div>
                     </div>
