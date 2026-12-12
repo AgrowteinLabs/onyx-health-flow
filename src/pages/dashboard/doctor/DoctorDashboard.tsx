@@ -5,7 +5,6 @@ import StatCard from "@/components/dashboard/StatCard";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -34,11 +33,9 @@ import {
   ChevronLeft,
 } from "lucide-react";
 
-import {
-  getOnboardingStatus,
-  updateDoctorAvailability,
-  getDoctorAvailability,
-} from "@/services/doctor.service";
+import { getOnboardingStatus } from "@/services/doctor.service";
+import { apiRequest } from "@/lib/api-request";
+import { doctorAvailabilityLabels, useDoctorAvailability } from "@/hooks/useDoctorAvailability";
 import { listBookings } from "@/services/booking.service";
 import { IncomingCallModal } from "@/components/dashboard/IncomingCallModal";
 import { useIncomingCallWatcher } from "@/hooks/useIncomingCallWatcher";
@@ -120,24 +117,15 @@ const DoctorDashboard = () => {
   } = useIncomingCallWatcher();
 
   // Profile and Onboarding States
-  const [userName, setUserName] = useState<string>(
-    localStorage.getItem("userName") || ""
-  );
-  const [doctorSpecialty, setDoctorSpecialty] = useState<string>("Specialist Physician");
-  const [hospitalAffiliation, setHospitalAffiliation] = useState<string>("ONYX Telehealth Network");
-  const [regNumber, setRegNumber] = useState<string>("");
-  const [consultFee, setConsultFee] = useState<string>("500");
-  const [onboardingStatus, setOnboardingStatus] = useState<
-    "approved" | "pending" | "in_progress" | "none"
-  >("approved");
-  const [nextStep, setNextStep] = useState<number>(1);
-
-  // Availability State
-  const [isAvailable, setIsAvailable] = useState<boolean>(() => {
-    const saved = localStorage.getItem("doctorAvailable");
-    return saved !== null ? saved === "true" : true;
-  });
-  const [togglingAvailability, setTogglingAvailability] = useState(false);
+  const [userName, setUserName] = useState("");
+  const [doctorSpecialty, setDoctorSpecialty] = useState("");
+  const [hospitalAffiliation, setHospitalAffiliation] = useState("");
+  const [regNumber, setRegNumber] = useState("");
+  const [consultFee, setConsultFee] = useState<string | null>(null);
+  const [setupLabel, setSetupLabel] = useState("Checking setup status");
+  const { availability, refreshAvailability, saveAvailability, saving } = useDoctorAvailability();
+  const isAvailable = availability === "online";
+  const availabilityKnown = isAvailable || availability === "paused";
 
   // Clinical Data States
   const [loading, setLoading] = useState<boolean>(true);
@@ -156,7 +144,6 @@ const DoctorDashboard = () => {
     todayAppointments: 0,
     pendingConsultations: 0,
     reportsToReview: 0,
-    thisMonthEarnings: "₹0",
   });
 
   // Real-time Live Consultation Alert (triggers high-priority banner when patient is waiting)
@@ -190,30 +177,31 @@ const DoctorDashboard = () => {
   ============================================================ */
   const fetchDashboardData = useCallback(async () => {
     try {
-      // 1. Fetch Onboarding & Availability
-      try {
-        const [onboardRes, availRes] = await Promise.all([
-          getOnboardingStatus().catch(() => null),
-          getDoctorAvailability().catch(() => null),
-        ]);
+      const [onboarding, user] = await Promise.all([
+        getOnboardingStatus().catch(() => null),
+        apiRequest("/view/user", { method: "GET" }).catch(() => null),
+      ]);
+      setUserName(typeof user?.name === "string" ? user.name.trim() : "");
 
-        if (onboardRes) {
-          const status = onboardRes.status || onboardRes.onboardingStatus;
-          if (status) setOnboardingStatus(status);
-          if (onboardRes.nextStep) setNextStep(onboardRes.nextStep);
-          if (onboardRes.doctor?.specialty) setDoctorSpecialty(onboardRes.doctor.specialty);
-          if (onboardRes.doctor?.hospital) setHospitalAffiliation(onboardRes.doctor.hospital);
-          if (onboardRes.doctor?.registrationNumber) setRegNumber(onboardRes.doctor.registrationNumber);
-          if (onboardRes.doctor?.consultationFee) setConsultFee(String(onboardRes.doctor.consultationFee));
-        }
-
-        if (availRes && typeof availRes.isAvailable === "boolean") {
-          setIsAvailable(availRes.isAvailable);
-          localStorage.setItem("doctorAvailable", String(availRes.isAvailable));
-        }
-      } catch (e) {
-        console.debug("Availability note:", e);
-      }
+      const setup = onboarding?.data ?? onboarding;
+      const doctor = setup?.doctor;
+      const status = setup?.onboardingStatus ?? setup?.status;
+      const setupLabels: Record<string, string> = {
+        approved: "Setup approved",
+        pending: "Pending review",
+        pending_review: "Pending review",
+        onboarding_complete: "Onboarding complete",
+        onboarding_pending: "Setup incomplete",
+        in_progress: "Setup incomplete",
+        none: "Setup incomplete",
+        rejected: "Setup requires attention",
+      };
+      setSetupLabel(setupLabels[status] || "Could not verify setup status");
+      setDoctorSpecialty(doctor?.specialty || "");
+      setHospitalAffiliation(doctor?.hospital || "");
+      setRegNumber(doctor?.registrationNumber || "");
+      const fee = doctor?.consultationFee;
+      setConsultFee(fee == null || fee === "" ? null : String(fee));
 
       // 2. Fetch Real Bookings
       const bookingsRes = await listBookings().catch(() => null);
@@ -221,18 +209,6 @@ const DoctorDashboard = () => {
       const bookingList = Array.isArray(bookingsRes)
         ? bookingsRes
         : bookingsRes?.data || bookingsRes?.bookings || [];
-
-      // Calculate Earnings from bookings
-      if (bookingList.length > 0) {
-        const fee = Number(consultFee) || 500;
-        const estTotal = bookingList.filter(
-          (b: any) => b.status === "Completed" || b.status === "confirmed"
-        ).length * fee;
-        setStats((prev) => ({
-          ...prev,
-          thisMonthEarnings: `₹${(estTotal || 1500).toLocaleString("en-IN")}`,
-        }));
-      }
 
       // Count patient reports attached to bookings
       let totalReportsCount = 0;
@@ -343,7 +319,7 @@ const DoctorDashboard = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [consultFee]);
+  }, []);
 
   useEffect(() => {
     fetchDashboardData();
@@ -365,27 +341,10 @@ const DoctorDashboard = () => {
      AVAILABILITY TOGGLE HANDLER
   ============================================================ */
   const handleToggleAvailability = async (checked: boolean) => {
-    setTogglingAvailability(true);
-    setIsAvailable(checked);
-    localStorage.setItem("doctorAvailable", String(checked));
-
     try {
-      await updateDoctorAvailability(checked);
-      toast({
-        title: checked
-          ? "Online — Accepting Patient Consultations"
-          : "Offline — In-Clinic / Break Mode",
-        description: checked
-          ? "Patients can now book and start live video consultations with you."
-          : "Your queue is paused. You will not receive new instant calls.",
-      });
+      await saveAvailability(checked);
     } catch {
-      toast({
-        title: checked ? "Status set to Online (Local)" : "Status set to Offline (Local)",
-        description: "Status saved locally.",
-      });
-    } finally {
-      setTogglingAvailability(false);
+      toast({ title: "Could not update live availability", variant: "destructive" });
     }
   };
 
@@ -464,7 +423,7 @@ const DoctorDashboard = () => {
                   {/* Real-time Online Indicator */}
                   <div
                     className={`absolute -bottom-1 -right-1 h-5 w-5 rounded-full border-2 border-[#14213D] flex items-center justify-center ${
-                      isAvailable ? "bg-emerald-500" : "bg-amber-500"
+                      isAvailable ? "bg-emerald-500" : availabilityKnown ? "bg-amber-500" : "bg-slate-500"
                     }`}
                   >
                     <span
@@ -476,37 +435,35 @@ const DoctorDashboard = () => {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-xl sm:text-2xl font-black tracking-tight">
-                      {userName ? (userName.toLowerCase().startsWith("dr") ? userName : `Dr. ${userName}`) : "Doctor Portal"}
+                      {userName || "Doctor Portal"}
                     </h2>
-                    {onboardingStatus === "approved" ? (
+                    {setupLabel === "Setup approved" ? (
                       <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                        <ShieldCheck className="h-3 w-3 text-emerald-400" /> NMC Verified Practitioner
+                        <ShieldCheck className="h-3 w-3 text-emerald-400" /> {setupLabel}
                       </Badge>
                     ) : (
                       <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                        <AlertCircle className="h-3 w-3 text-amber-400" /> Setup Incomplete
+                        <AlertCircle className="h-3 w-3 text-amber-400" /> {setupLabel}
                       </Badge>
                     )}
                   </div>
 
                   <p className="text-sm font-semibold text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="flex items-center gap-1 text-[#35B7C9]">
-                      <Stethoscope className="h-3.5 w-3.5" /> {doctorSpecialty}
-                    </span>
-                    <span className="text-white/30">•</span>
-                    <span className="flex items-center gap-1 text-slate-300">
-                      <Building2 className="h-3.5 w-3.5 text-slate-400" /> {hospitalAffiliation}
-                    </span>
-                    {regNumber && (
-                      <>
-                        <span className="text-white/30">•</span>
-                        <span className="text-xs text-slate-400 font-mono">Reg: {regNumber}</span>
-                      </>
+                    {doctorSpecialty && (
+                      <span className="flex items-center gap-1 text-[#35B7C9]">
+                        <Stethoscope className="h-3.5 w-3.5" /> {doctorSpecialty}
+                      </span>
                     )}
+                    {hospitalAffiliation && (
+                      <span className="flex items-center gap-1 text-slate-300">
+                        <Building2 className="h-3.5 w-3.5" /> {hospitalAffiliation}
+                      </span>
+                    )}
+                    {regNumber && <span className="text-xs text-slate-400 font-mono">Reg: {regNumber}</span>}
                   </p>
 
                   <p className="text-xs text-slate-400 font-medium">
-                    Consultation Fee: <span className="font-extrabold text-white">₹{consultFee}</span> / consult · Razorpay Route Linked
+                    {consultFee === null ? "Fee not configured" : `Consultation fee: ₹${consultFee} / consult`}
                   </p>
                 </div>
               </div>
@@ -515,24 +472,22 @@ const DoctorDashboard = () => {
               <div className="flex flex-wrap items-center gap-3">
                 {/* Availability Switch Pill */}
                 <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md border border-white/15 rounded-[20px] px-4 py-2.5 shadow-inner">
-                  <div className="text-right">
-                    <Label
-                      htmlFor="doctor-availability-toggle"
-                      className="text-xs font-bold text-white cursor-pointer block leading-tight"
-                    >
-                      {isAvailable ? "Online — Accepting Calls" : "In-Clinic / Busy"}
-                    </Label>
-                    <span className="text-[10px] font-semibold text-slate-300">
-                      {isAvailable ? "Live queue active" : "Queue paused"}
-                    </span>
-                  </div>
-                  <Switch
-                    id="doctor-availability-toggle"
-                    checked={isAvailable}
-                    disabled={togglingAvailability}
-                    onCheckedChange={handleToggleAvailability}
-                    className="data-[state=checked]:bg-emerald-500"
-                  />
+                  <span role="status" className="text-xs font-bold text-white">
+                    {doctorAvailabilityLabels[availability]}
+                  </span>
+                  {availabilityKnown ? (
+                    <Switch
+                      aria-label="Accept live calls"
+                      checked={isAvailable}
+                      disabled={saving}
+                      onCheckedChange={handleToggleAvailability}
+                      className="data-[state=checked]:bg-emerald-500"
+                    />
+                  ) : availability === "unavailable" && (
+                    <Button size="sm" variant="outline" onClick={refreshAvailability} className="text-slate-800">
+                      Retry
+                    </Button>
+                  )}
                 </div>
 
                 {/* Device Check Button */}

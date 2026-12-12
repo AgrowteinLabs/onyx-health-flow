@@ -67,7 +67,8 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/api-request";
 import { listBookings, updateBookingStatus } from "@/services/booking.service";
 import { getProfiles, createProfile } from "@/services/profile.service";
-import { createPrescription, getSharedReports, agreeReportAccess, completeBooking, getDoctorAvailability } from "@/services/doctor.service";
+import { createPrescription, getSharedReports, agreeReportAccess, completeBooking } from "@/services/doctor.service";
+import { doctorAvailabilityLabels, useDoctorAvailability } from "@/hooks/useDoctorAvailability";
 import AgoraRTC, { IAgoraRTCClient, ICameraVideoTrack, IMicrophoneAudioTrack } from "agora-rtc-sdk-ng";
 import { openPrescriptionPdf } from "@/utils/prescriptionPdf";
 import { DevicePermissionsModal } from "@/components/shared/DevicePermissionsModal";
@@ -223,7 +224,7 @@ const Consultations: React.FC = () => {
   const [patients, setPatients] = useState<PatientRecord[]>([]);
   const [selected, setSelected] = useState<PatientRecord | null>(null);
   const [loading, setLoading] = useState(false);
-  const [availability, setAvailability] = useState<"checking" | "online" | "paused" | "unavailable">("checking");
+  const { availability, refreshAvailability } = useDoctorAvailability();
   const [searchQuery, setSearchQuery] = useState("");
   const [queueTab, setQueueTab] = useState<"Waiting" | "Scheduled" | "Completed">("Waiting");
 
@@ -637,38 +638,6 @@ const Consultations: React.FC = () => {
       if (clientRef.current) clientRef.current.leave();
     };
   }, [fetchConsultationsData]);
-
-  useEffect(() => {
-    let active = true;
-    let inFlight = false;
-
-    const refreshAvailability = async () => {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const result = await getDoctorAvailability();
-        if (active) {
-          setAvailability(
-            result?.isAvailable === true ? "online" :
-              result?.isAvailable === false ? "paused" : "unavailable"
-          );
-        }
-      } catch {
-        if (active) setAvailability("unavailable");
-      } finally {
-        inFlight = false;
-      }
-    };
-
-    void refreshAvailability();
-    const interval = window.setInterval(refreshAvailability, 30_000);
-    window.addEventListener("focus", refreshAvailability);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refreshAvailability);
-    };
-  }, []);
 
   // Sync diagnosis and notes whenever active patient changes
   useEffect(() => {
@@ -2407,13 +2376,11 @@ const Consultations: React.FC = () => {
                 }`}
               >
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-current" />
-                {{
-                  checking: "Checking live availability",
-                  online: "Accepting live calls",
-                  paused: "Live calls paused",
-                  unavailable: "Could not verify live availability",
-                }[availability]}
+                {doctorAvailabilityLabels[availability]}
               </span>
+              {availability === "unavailable" && (
+                <Button size="sm" variant="outline" onClick={refreshAvailability}>Retry availability</Button>
+              )}
               <Button
                 variant="outline"
                 onClick={() => setPermissionsModalOpen(true)}
