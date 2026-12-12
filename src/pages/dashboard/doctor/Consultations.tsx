@@ -86,6 +86,23 @@ export interface HealthReportItem {
   isVerified?: boolean;
 }
 
+function readPatientAge(profile?: { age?: unknown; dob?: unknown }): number | null {
+  const value = profile?.age;
+  if (typeof value === "number" || (typeof value === "string" && value.trim())) {
+    const age = Number(value);
+    if (Number.isInteger(age) && age >= 0) return age;
+  }
+
+  if (typeof profile?.dob !== "string") return null;
+  const birth = new Date(profile.dob);
+  const today = new Date();
+  if (Number.isNaN(birth.getTime()) || birth > today) return null;
+
+  const birthdayPending = today.getMonth() < birth.getUTCMonth() ||
+    (today.getMonth() === birth.getUTCMonth() && today.getDate() < birth.getUTCDate());
+  return today.getFullYear() - birth.getUTCFullYear() - Number(birthdayPending);
+}
+
 export interface PatientRecord {
   id: string | number;
   name: string;
@@ -336,7 +353,7 @@ const Consultations: React.FC = () => {
   const [submittingPatient, setSubmittingPatient] = useState(false);
   const [newPatient, setNewPatient] = useState({
     name: "",
-    age: "36",
+    age: "",
     gender: "Male",
     condition: "Hypertension & Routine Consultation",
     phone: "",
@@ -417,7 +434,7 @@ const Consultations: React.FC = () => {
       bookingList.forEach((b: any) => {
         if (b.profileId && typeof b.profileId === "object") {
           const id = b.profileId._id || b.profileId.id;
-          if (id) profileMap.set(String(id), b.profileId);
+          if (id && !profileMap.has(String(id))) profileMap.set(String(id), b.profileId);
         }
       });
 
@@ -426,24 +443,14 @@ const Consultations: React.FC = () => {
       // 1. Process Bookings
       if (bookingList.length > 0) {
         bookingList.forEach((b: any, index: number) => {
-          const pIdStr = typeof b.profileId === "string" ? b.profileId : b.profileId?._id;
-          const fetchedProfile = pIdStr ? profileMap.get(pIdStr) : null;
+          const profileId = typeof b.profileId === "object" ? b.profileId?._id || b.profileId?.id : b.profileId;
+          const fetchedProfile = profileId ? profileMap.get(String(profileId)) : null;
           const pName =
             fetchedProfile?.name ||
             b.profileId?.name ||
             b.userId?.name ||
             b.patientName ||
             `Patient #${b._id?.slice(-4) || index + 1}`;
-
-          let pAge: number | null = null;
-          if (fetchedProfile?.age) {
-            pAge = Number(fetchedProfile.age);
-          } else if (fetchedProfile?.dob) {
-            const birthYear = new Date(fetchedProfile.dob).getFullYear();
-            if (!isNaN(birthYear)) pAge = new Date().getFullYear() - birthYear;
-          } else if (b.profileId?.age) {
-            pAge = Number(b.profileId.age);
-          }
 
           const pGender = fetchedProfile?.gender || b.profileId?.gender || b.gender || "Not specified";
           const cond = b.reason || b.condition || "General Telehealth Consultation";
@@ -507,7 +514,7 @@ const Consultations: React.FC = () => {
           realPatients.push({
             id: b._id || `b-${index}`,
             name: pName,
-            age: pAge || 34,
+            age: readPatientAge(fetchedProfile) ?? readPatientAge(b.profileId),
             gender: pGender,
             condition: cond,
             conditionColor: index % 3 === 0 ? "#F2052C" : index % 3 === 1 ? "#35B7C9" : "#10B981",
@@ -541,7 +548,7 @@ const Consultations: React.FC = () => {
             realPatients.push({
               id: p._id || p.id || `prof-${index}`,
               name: pName,
-              age: Number(p.age) || 32,
+              age: readPatientAge(p),
               gender: p.gender || "Female",
               condition: p.condition || "Kiosk Biometric Screen",
               conditionColor: "#8B5CF6",
@@ -1273,11 +1280,12 @@ const Consultations: React.FC = () => {
     e.preventDefault();
     if (!newPatient.name.trim()) return;
 
+    const age = readPatientAge(newPatient);
     setSubmittingPatient(true);
     try {
       const pRes = await createProfile({
         name: newPatient.name.trim(),
-        age: Number(newPatient.age) || 30,
+        age: age ?? undefined,
         gender: newPatient.gender,
         phone: newPatient.phone.trim(),
         condition: newPatient.condition,
@@ -1292,7 +1300,7 @@ const Consultations: React.FC = () => {
       const addedRecord: PatientRecord = {
         id: created?._id || `local-${Date.now()}`,
         name: newPatient.name.trim(),
-        age: Number(newPatient.age) || 30,
+        age,
         gender: newPatient.gender,
         condition: newPatient.condition,
         conditionColor: "#F2052C",
@@ -1409,7 +1417,7 @@ const Consultations: React.FC = () => {
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base font-black text-white tracking-tight">{selected.name}</h2>
                     <span className="text-xs text-slate-300 font-medium">
-                      {selected.age}y · {selected.gender} {selected.phone && `· ${selected.phone}`}
+                      {selected.age === null ? "Age not recorded" : `${selected.age} yrs`} · {selected.gender} {selected.phone && `· ${selected.phone}`}
                     </span>
                     <Badge role="status" className={remoteUserConnected
                       ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
@@ -2298,7 +2306,7 @@ const Consultations: React.FC = () => {
             <div className="p-5 rounded-[20px] bg-slate-50 border border-slate-200/80 text-left space-y-3 text-xs">
               <div className="flex justify-between items-center text-slate-500 font-bold pb-2 border-b border-slate-200/60">
                 <span>Patient Encounter:</span>
-                <span className="text-[#14213D] font-extrabold">{selected.name} ({selected.age}y · {selected.gender})</span>
+                <span className="text-[#14213D] font-extrabold">{selected.name} ({selected.age === null ? "Age not recorded" : `${selected.age} yrs`} · {selected.gender})</span>
               </div>
               <div className="flex justify-between items-center text-slate-500 font-bold pb-2 border-b border-slate-200/60">
                 <span>Primary Diagnosis:</span>
@@ -2403,7 +2411,7 @@ const Consultations: React.FC = () => {
                   checking: "Checking live availability",
                   online: "Accepting live calls",
                   paused: "Live calls paused",
-                  unavailable: "Live availability unavailable",
+                  unavailable: "Could not verify live availability",
                 }[availability]}
               </span>
               <Button
@@ -2656,7 +2664,7 @@ const Consultations: React.FC = () => {
                             </Badge>
                           </div>
                           <p className="text-xs text-slate-300 font-medium">
-                            {selected.age} yrs · {selected.gender} {selected.phone && `· ${selected.phone}`}
+                            {selected.age === null ? "Age not recorded" : `${selected.age} yrs`} · {selected.gender} {selected.phone && `· ${selected.phone}`}
                           </p>
                           <p className="text-[11px] text-amber-300 font-semibold">{selected.condition}</p>
                         </div>
@@ -3261,7 +3269,8 @@ const Consultations: React.FC = () => {
                   value={newPatient.age}
                   onChange={(e) => setNewPatient({ ...newPatient, age: e.target.value })}
                   type="number"
-                  placeholder="36"
+                  min={0}
+                  placeholder="Enter age"
                   className="rounded-[14px] h-10 text-xs font-semibold"
                 />
               </div>
@@ -3392,7 +3401,7 @@ const Consultations: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">Age / Gender</span>
-                  <p className="font-extrabold text-[#14213D]">{selected.age}y · {selected.gender}</p>
+                  <p className="font-extrabold text-[#14213D]">{selected.age === null ? "Age not recorded" : `${selected.age} yrs`} · {selected.gender}</p>
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">Date</span>

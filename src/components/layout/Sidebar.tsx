@@ -468,10 +468,10 @@ const Sidebar = () => {
                   item.children ? toggleExpand(item.path) : navigate(item.path)
                 }
               >
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <div
                     className={cn(
-                      "p-2.5 rounded-full flex items-center justify-center transition-all duration-300",
+                      "p-2.5 rounded-full flex shrink-0 items-center justify-center transition-all duration-300",
                       isItemActive(item)
                         ? "bg-gradient-to-r from-[#F2052C] to-[#FF4B66] text-white shadow-md shadow-[#F2052C]/25"
                         : "bg-white/60 text-slate-400",
@@ -480,14 +480,14 @@ const Sidebar = () => {
                     <item.icon className="h-5 w-5" />
                   </div>
                   {!collapsed && (
-                    <span className="font-bold text-sm tracking-wide">
+                    <span className="text-left text-sm font-bold leading-tight tracking-wide">
                       {item.label}
                     </span>
                   )}
                 </div>
 
                 {!collapsed && item.children && (
-                  <div className="pr-2 text-gray-400">
+                  <div className="shrink-0 pr-2 text-gray-400">
                     <ChevronDown
                       className={cn(
                         "h-4 w-4 transition-transform",
