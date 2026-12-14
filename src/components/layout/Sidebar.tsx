@@ -36,6 +36,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 
 /* ============================================================
@@ -317,7 +318,12 @@ const NAV: Record<string, any[]> = {
   };
 
 
-const Sidebar = () => {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}
+
+const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -381,29 +387,29 @@ const Sidebar = () => {
 
   const toggleCollapse = () => setCollapsed((prev) => !prev);
 
+  const handleNavClick = (path: string) => {
+    navigate(path);
+    onMobileClose?.();
+  };
+
   /* ============================================================
       UI RENDER
   ============================================================= */
 
-  return (
-    <aside
-      className={cn(
-        "glass-panel flex flex-col transition-all duration-300 rounded-[30px] my-2 ml-2 shadow-2xl relative border-none z-20 overflow-hidden",
-        collapsed ? "w-20" : "w-[280px]",
-      )}
-    >
+  const renderSidebarContent = (isCollapsed: boolean, showCollapseButton: boolean) => (
+    <>
       {/* HEADER */}
       <div
         className={cn(
           "h-20 flex items-center px-4 pt-4 relative",
-          collapsed ? "justify-center" : "justify-between",
+          isCollapsed ? "justify-center" : "justify-between",
         )}
       >
         <div className="flex items-center gap-3 transition-all">
           <button
-            onClick={toggleCollapse}
+            onClick={showCollapseButton ? toggleCollapse : onMobileClose}
             className="h-12 w-12 rounded-[18px] bg-white/80 border border-white/65 flex items-center justify-center shadow-sm shrink-0 hover:scale-105 active:scale-95 transition-all text-[#14213D] hover:bg-white"
-            title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            title={showCollapseButton ? (isCollapsed ? "Expand Sidebar" : "Collapse Sidebar") : "Close Menu"}
           >
             {/* Custom Icon for Sidebar Header */}
             <svg
@@ -421,12 +427,12 @@ const Sidebar = () => {
             </svg>
           </button>
 
-          {!collapsed && (
+          {!isCollapsed && (
             <div className="flex flex-col justify-center ml-1 text-left animate-fadeIn">
               <img
                 src="/ONYXHPLOGO.png"
                 alt="Onyx Health+"
-                className="h-16 w-auto object-contain"
+                className="h-14 xl:h-16 w-auto object-contain"
               />
               <p className="text-[9px] font-extrabold text-slate-500 uppercase tracking-wider mt-1.5">
                 {userRole.replace("-", " ")}
@@ -435,7 +441,7 @@ const Sidebar = () => {
           )}
         </div>
 
-        {!collapsed && (
+        {!isCollapsed && showCollapseButton && (
           <button
             onClick={toggleCollapse}
             className="ml-auto w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/60 text-gray-400 hover:text-gray-800 transition-colors shrink-0"
@@ -446,25 +452,25 @@ const Sidebar = () => {
       </div>
 
       {/* NAVIGATION */}
-      <nav className="flex-1 px-3 py-6 space-y-2 overflow-x-hidden overflow-y-auto custom-scrollbar">
+      <nav className="flex-1 px-3 py-4 lg:py-6 space-y-2 overflow-x-hidden overflow-y-auto custom-scrollbar">
         {items.map((item) => {
           const isExpanded = expanded.includes(item.path);
 
-          const hasFlyout = collapsed && Boolean(item.children?.length);
+          const hasFlyout = isCollapsed && Boolean(item.children?.length);
           const itemButton = (
             <button
-              aria-label={collapsed ? item.label : undefined}
-              title={collapsed ? item.label : undefined}
+              aria-label={isCollapsed ? item.label : undefined}
+              title={isCollapsed ? item.label : undefined}
               className={cn(
                 "w-full flex items-center justify-between px-2.5 py-2 rounded-[20px] transition-all duration-300 border-none",
                 isItemActive(item)
                   ? "bg-[#F2052C]/8 text-[#F2052C]"
                   : "hover:bg-white/45 text-slate-600 hover:text-[#F2052C]",
-                collapsed && "justify-center",
+                isCollapsed && "justify-center",
               )}
-              aria-expanded={!collapsed && item.children ? isExpanded : undefined}
+              aria-expanded={!isCollapsed && item.children ? isExpanded : undefined}
               onClick={hasFlyout ? undefined : () =>
-                item.children ? toggleExpand(item.path) : navigate(item.path)
+                item.children ? toggleExpand(item.path) : handleNavClick(item.path)
               }
             >
               <div className="flex min-w-0 items-center gap-3">
@@ -478,14 +484,14 @@ const Sidebar = () => {
                 >
                   <item.icon className="h-5 w-5" />
                 </div>
-                {!collapsed && (
+                {!isCollapsed && (
                   <span className="text-left text-sm font-bold leading-tight tracking-wide">
                     {item.label}
                   </span>
                 )}
               </div>
 
-              {!collapsed && item.children && (
+              {!isCollapsed && item.children && (
                 <div className="shrink-0 pr-2 text-gray-400">
                   <ChevronDown
                     className={cn(
@@ -548,7 +554,7 @@ const Sidebar = () => {
                               ? "bg-[#35B7C9]/10 text-[#35B7C9]"
                               : "text-slate-500 hover:bg-white/30 hover:text-[#35B7C9]",
                           )}
-                          onClick={() => navigate(sub.path)}
+                          onClick={() => handleNavClick(sub.path)}
                         >
                           {sub.label}
                         </button>
@@ -563,7 +569,7 @@ const Sidebar = () => {
       </nav>
 
       {/* USER MINI INFO */}
-      {!collapsed && (
+      {!isCollapsed && (
         <div className="mx-3 mb-3 px-4 py-3 rounded-[20px] bg-white/40 border border-white/50 backdrop-blur-sm">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-[#F2052C] to-[#35B7C9] flex items-center justify-center text-white font-extrabold text-sm uppercase shadow-md shrink-0">
@@ -583,12 +589,13 @@ const Sidebar = () => {
 
       {/* LOGOUT */}
       <div className="mt-auto p-4 flex justify-center pb-6">
-        {collapsed ? (
+        {isCollapsed ? (
           <button
             className="h-12 w-12 bg-gradient-to-r from-rose-500 to-rose-600 rounded-[18px] flex items-center justify-center text-white shadow-md shadow-rose-500/20 hover:opacity-95 transition-opacity"
             onClick={() => {
               logout();
               toast({ title: "Signed out" });
+              onMobileClose?.();
               navigate("/login");
             }}
           >
@@ -600,6 +607,7 @@ const Sidebar = () => {
             onClick={() => {
               logout();
               toast({ title: "Signed out" });
+              onMobileClose?.();
               navigate("/login");
             }}
           >
@@ -610,7 +618,27 @@ const Sidebar = () => {
           </button>
         )}
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside
+        className={cn(
+          "hidden lg:flex glass-panel flex-col transition-all duration-300 rounded-[30px] my-2 ml-2 shadow-2xl relative border-none z-20 overflow-hidden shrink-0",
+          collapsed ? "w-20" : "lg:w-[240px] xl:w-[270px] 2xl:w-[280px]",
+        )}
+      >
+        {renderSidebarContent(collapsed, true)}
+      </aside>
+
+      <Sheet open={mobileOpen} onOpenChange={(open) => !open && onMobileClose?.()}>
+        <SheetContent side="left" className="w-[280px] p-0 border-none glass-panel flex flex-col">
+          <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+          {renderSidebarContent(false, false)}
+        </SheetContent>
+      </Sheet>
+    </>
   );
 };
 

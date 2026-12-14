@@ -682,7 +682,8 @@ const Schedule = () => {
       {/* Main Layout: Calendar Grid + Selected Day Agenda */}
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-5">
         {/* Week Grid (3 cols) */}
-        <div className="xl:col-span-3 bg-white/90 backdrop-blur-md rounded-[24px] border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="xl:col-span-3 bg-white/90 backdrop-blur-md rounded-[24px] border border-slate-200/80 shadow-sm overflow-x-auto">
+          <div className="min-w-[640px]">
           {/* Day Headers */}
           <div className="grid grid-cols-8 border-b border-slate-100 bg-slate-50/70">
             <div className="p-3 border-r border-slate-100 text-center flex flex-col justify-center">
@@ -802,6 +803,7 @@ const Schedule = () => {
                 })}
               </div>
             ))}
+          </div>
           </div>
         </div>
 

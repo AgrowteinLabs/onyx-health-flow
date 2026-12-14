@@ -100,7 +100,7 @@ const CH_Devices = () => {
       {loading ? (
         <SkeletonStatGrid count={3} />
       ) : (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           {[
             { label: "Total Devices",   value: devices.length,  color: "#14213D", bg: "from-[#14213D]/5 to-[#14213D]/10" },
             { label: "Online",          value: onlineCount,     color: "#10B981", bg: "from-emerald-50 to-emerald-100/50" },

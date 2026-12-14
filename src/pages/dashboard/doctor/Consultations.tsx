@@ -1394,7 +1394,7 @@ const Consultations: React.FC = () => {
                       {roomJoined ? connectionLabel : "Joining room…"}
                     </Badge>
                   </div>
-                  <p className="text-[11px] text-slate-400 font-medium truncate max-w-md">
+                  <p className="text-[11px] text-slate-400 font-medium truncate max-w-full sm:max-w-md">
                     <span className="text-amber-300 font-semibold">{selected.condition}</span> · Ref: {selected.bookingId || selected.id}
                   </p>
                 </div>
@@ -1527,9 +1527,9 @@ const Consultations: React.FC = () => {
                   : "lg:col-span-7 xl:col-span-7"
               } relative w-full ${
                 videoLayoutMode === "theater"
-                  ? "h-[85vh] min-h-[720px]"
-                  : "h-[740px] lg:h-[800px] xl:h-[84vh]"
-              } rounded-[28px] overflow-hidden border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] bg-[#090D16] flex flex-col justify-between group transition-all duration-300`}
+                  ? "h-[58dvh] min-h-[360px] sm:h-[68vh] sm:min-h-[460px] lg:h-[78vh] lg:min-h-[540px] max-h-[880px]"
+                  : "h-[56dvh] min-h-[360px] sm:h-[64vh] sm:min-h-[460px] lg:h-[72vh] lg:min-h-[520px] xl:h-[78vh] max-h-[840px]"
+              } rounded-[20px] sm:rounded-[28px] overflow-hidden border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] bg-[#090D16] flex flex-col justify-between group transition-all duration-300`}
             >
               {/* Video Viewport / Agora Remote View */}
               <div className="relative flex-1 w-full h-full overflow-hidden flex items-center justify-center">
@@ -1668,7 +1668,7 @@ const Consultations: React.FC = () => {
 
                 {/* Doctor Floating Picture-in-Picture (PiP) */}
                 {!isPipMinimized && (
-                  <div className="absolute bottom-24 right-4 sm:right-6 w-44 h-32 sm:w-48 sm:h-36 rounded-[22px] overflow-hidden border-2 border-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.6)] bg-slate-900/90 backdrop-blur-md z-20 group/pip transition-all hover:scale-105">
+                  <div className="absolute bottom-20 right-3 w-28 h-20 sm:bottom-24 sm:right-6 sm:w-44 sm:h-32 lg:w-48 lg:h-36 rounded-[16px] sm:rounded-[22px] overflow-hidden border-2 border-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.6)] bg-slate-900/90 backdrop-blur-md z-20 group/pip transition-all hover:scale-105">
                     <div id="local-video" className="w-full h-full object-cover relative">
                       <div
                         id="local-video-container"
@@ -1700,7 +1700,7 @@ const Consultations: React.FC = () => {
                 )}
 
                 {/* Centered Floating Glassmorphic Control Dock */}
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 bg-slate-950/85 backdrop-blur-2xl border border-white/15 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full shadow-[0_12px_40px_rgba(0,0,0,0.6)]">
+                <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 max-w-[calc(100%-1.5rem)] bg-slate-950/85 backdrop-blur-2xl border border-white/15 px-3 py-2 sm:px-5 sm:py-2.5 rounded-full shadow-[0_12px_40px_rgba(0,0,0,0.6)]">
                   {/* Microphone Toggle */}
                   <Button
                     variant="ghost"

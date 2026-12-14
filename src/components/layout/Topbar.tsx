@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { logout } from "@/services/auth.service";
-import { ChevronDown, ShieldCheck, Globe2, Smartphone, Bell, Search, X, Building2 } from "lucide-react";
+import { ChevronDown, ShieldCheck, Globe2, Smartphone, Bell, Search, X, Building2, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -35,7 +35,11 @@ const MOCK_NOTIFICATIONS = [
   { id: 4, title: "New cluster head", desc: "Ravi Kumar was added as cluster head", time: "3h ago", read: true, color: "#F59E0B" },
 ];
 
-const Topbar = () => {
+interface TopbarProps {
+  onOpenMobileMenu?: () => void;
+}
+
+const Topbar = ({ onOpenMobileMenu }: TopbarProps) => {
   const navigate = useNavigate();
   const [user, setUser] = useState<UserData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -131,26 +135,39 @@ const Topbar = () => {
   );
 
   return (
-    <header className="flex items-center justify-between px-6 mx-2 mb-4 glass-panel rounded-[24px] shadow-sm z-10 relative" style={{ minHeight: 72 }}>
-      {/* Left: Title + Org */}
-      <div className="flex flex-col gap-0.5">
-        <h1 className="text-lg font-extrabold tracking-tight text-[#14213D] leading-tight">
-          Onyx Health+ Dashboard
-        </h1>
-        {showOrg && orgName ? (
-          <div className="flex items-center gap-1.5">
-            <Building2 className="h-3 w-3 text-[#35B7C9]" />
-            <span className="text-[10px] font-bold text-[#35B7C9] uppercase tracking-wider">{orgName}</span>
-          </div>
-        ) : (
-          <p className="text-[10px] font-bold text-[#35B7C9] uppercase tracking-wider">
-            Smart Health Administration
-          </p>
+    <header className="flex items-center justify-between gap-2 px-3 sm:px-5 lg:px-6 mx-0 sm:mx-1 lg:mx-2 mb-2 sm:mb-3 lg:mb-4 glass-panel rounded-[18px] sm:rounded-[24px] shadow-sm z-10 relative shrink-0 min-h-[60px] sm:min-h-[68px] lg:min-h-[72px]">
+      {/* Left: Mobile Menu + Title + Org */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {onOpenMobileMenu && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden h-9 w-9 rounded-xl shrink-0 text-[#14213D] hover:bg-white/70"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
         )}
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <h1 className="text-sm sm:text-base lg:text-lg font-extrabold tracking-tight text-[#14213D] leading-tight truncate">
+            Onyx Health+ Dashboard
+          </h1>
+          {showOrg && orgName ? (
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Building2 className="h-3 w-3 text-[#35B7C9] shrink-0" />
+              <span className="text-[10px] font-bold text-[#35B7C9] uppercase tracking-wider truncate">{orgName}</span>
+            </div>
+          ) : (
+            <p className="text-[10px] font-bold text-[#35B7C9] uppercase tracking-wider truncate">
+              Smart Health Administration
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Right: Search + Notif + User */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
 
         {!isExecutiveAdmin && (
           <>
@@ -197,7 +214,7 @@ const Topbar = () => {
 
               {notifOpen && (
                 <div
-                  className="absolute right-0 top-12 w-80 bg-white/90 backdrop-blur-xl border border-white/60 rounded-[20px] shadow-2xl z-50 animate-fadeIn overflow-hidden"
+                  className="absolute right-0 top-12 w-[min(20rem,calc(100vw-2rem))] bg-white/90 backdrop-blur-xl border border-white/60 rounded-[20px] shadow-2xl z-50 animate-fadeIn overflow-hidden"
                   style={{ boxShadow: "0 20px 60px rgba(242,5,44,0.08)" }}
                 >
                   <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
