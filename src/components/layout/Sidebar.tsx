@@ -26,7 +26,7 @@ import {
   QrCode,
 } from "lucide-react";
 
-import { scanSharePath, scanShareRoles } from "@/services/abdm-counter.service";
+import { scanShareEnabled, scanSharePath, scanShareRoles } from "@/services/abdm-counter.service";
 import { cn } from "@/lib/utils";
 import { logout } from "@/services/auth.service";
 import { useToast } from "@/hooks/use-toast";
@@ -343,7 +343,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
 
   const items = useMemo(() => {
     const navigation = NAV[userRole] || [];
-    if (!scanShareRoles.includes(userRole)) return navigation;
+    if (!scanShareEnabled || !scanShareRoles.includes(userRole)) return navigation;
     const entry = {
       label: "Scan & Share",
       icon: QrCode,

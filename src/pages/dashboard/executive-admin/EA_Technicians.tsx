@@ -222,10 +222,8 @@ const EA_Technicians = () => {
         permissions: selectedPermissions,
       };
 
-      console.log("📤 Sending OTP with payload:", payload);
 
       const response = await sendTechnicianOTP(payload);
-      console.log("✅ OTP Response:", response);
 
       toast({
         title: "OTP Sent",
@@ -236,7 +234,6 @@ const EA_Technicians = () => {
 
       setStep("otp");
     } catch (err: any) {
-      console.error("❌ Error sending OTP:", err);
       console.error("❌ Error details:", {
         message: err.message,
         response: err.response,
@@ -274,7 +271,6 @@ const EA_Technicians = () => {
         otp, // Only send OTP
       };
 
-      console.log("📤 Verifying OTP:", payload);
       await verifyTechnicianOTP(payload);
 
       toast({
@@ -297,7 +293,6 @@ const EA_Technicians = () => {
 
       fetchTechnicians();
     } catch (err: any) {
-      console.error("❌ Error verifying OTP:", err);
       toast({
         title: "Verification failed",
         description: err.message || "Invalid OTP or something went wrong",

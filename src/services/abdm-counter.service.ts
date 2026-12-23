@@ -3,6 +3,7 @@ import { apiRequest } from "@/lib/api-request";
 export const scanShareRoles = [
   "super-admin", "executive-admin", "cluster-head", "user-head", "technician", "nurse",
 ];
+export const scanShareEnabled = import.meta.env.VITE_ABDM_SCAN_SHARE_ENABLED === "true";
 export const scanSharePath = "scan-and-share";
 
 export interface RegisteredCounter {

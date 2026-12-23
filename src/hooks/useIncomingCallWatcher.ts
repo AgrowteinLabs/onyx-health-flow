@@ -3,8 +3,8 @@ import { useLocation } from "react-router-dom";
 import { listBookings } from "@/services/booking.service";
 import { startRingtone, stopRingtone } from "@/utils/ringtone";
 import { IncomingCallData } from "@/components/dashboard/IncomingCallModal";
-import { apiRequest } from "@/lib/api-request";
-import { API_ENDPOINTS } from "@/lib/api-config";
+import { refreshAuthToken } from "@/lib/api-request";
+import { API_BASE_URL } from "@/lib/api-config";
 
 export function useIncomingCallWatcher() {
   const location = useLocation();
@@ -142,7 +142,7 @@ export function useIncomingCallWatcher() {
       }
 
       try {
-        const backendUrl = import.meta.env.VITE_BACKEND_URL || "https://dev-api.onyxhealthplus.com";
+        const backendUrl = API_BASE_URL;
         const wsProtocol = backendUrl.startsWith("https") ? "wss:" : "ws:";
         const wsHost = backendUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
         const wsUrl = `${wsProtocol}//${wsHost}/ws/presence`;
@@ -249,12 +249,9 @@ export function useIncomingCallWatcher() {
           if (closeEvent.code === 4401) {
             console.warn("WS 4401 unauthorized. Attempting token refresh...");
             try {
-              const res = await apiRequest(API_ENDPOINTS.AUTH.ISSUE_TOKEN, { method: "GET" }).catch(() => null);
-              if (res?.token || res?.accessToken) {
-                localStorage.setItem("authToken", res.token || res.accessToken);
-              }
-            } catch (err) {
-              console.debug("Token refresh on WS 4401 failed:", err);
+              await refreshAuthToken();
+            } catch {
+              console.debug("WebSocket session refresh failed.");
             }
           }
 

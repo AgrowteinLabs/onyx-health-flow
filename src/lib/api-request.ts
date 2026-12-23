@@ -27,30 +27,21 @@ export const clearAuthToken = (): void => {
 /* =========================================================
    🔁 REFRESH TOKEN HANDLING  (uses /api/auth/issue-token)
    ========================================================= */
-let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
+let refreshInFlight: Promise<string> | undefined;
 
-const onRefreshed = (token: string) => {
-  refreshSubscribers.forEach((cb) => cb(token));
-  refreshSubscribers = [];
+export const refreshAuthToken = (): Promise<string> => {
+  refreshInFlight ??= requestNewAccessToken().finally(() => {
+    refreshInFlight = undefined;
+  });
+  return refreshInFlight;
 };
 
-const subscribeTokenRefresh = (cb: (token: string) => void) => {
-  refreshSubscribers.push(cb);
-};
-
-const refreshAuthToken = async (): Promise<string> => {
+async function requestNewAccessToken(): Promise<string> {
   const accessToken = getAuthToken();
   const refreshToken = getRefreshToken();
   if (!accessToken || !refreshToken) throw new Error("Missing tokens");
 
-  if (isRefreshing) {
-    return new Promise((resolve) => subscribeTokenRefresh(resolve));
-  }
-
-  isRefreshing = true;
   try {
-    console.log("🔁 Requesting new access token from /api/auth/issue-token…");
 
     const response = await axios.get(`${API_BASE_URL}/api/auth/issue-token`, {
       headers: {
@@ -66,21 +57,22 @@ const refreshAuthToken = async (): Promise<string> => {
 
     if (!newToken) throw new Error("No token returned by /issue-token");
 
+    if (getAuthToken() !== accessToken || getRefreshToken() !== refreshToken) {
+      throw new Error("Session changed during refresh");
+    }
+
     setAuthToken(newToken);
     setRefreshToken(newRefresh);
 
-    onRefreshed(newToken);
-    console.log("✅ Token refreshed successfully");
     return newToken;
-  } catch (err) {
-    console.error("❌ Failed to refresh token:", err);
-    clearAuthToken();
-    window.location.href = "/login";
-    throw err;
-  } finally {
-    isRefreshing = false;
+  } catch (error) {
+    if (getAuthToken() === accessToken && getRefreshToken() === refreshToken) {
+      clearAuthToken();
+      window.location.href = "/login";
+    }
+    throw error;
   }
-};
+}
 
 /* =========================================================
    🌐 MAIN REQUEST HANDLER

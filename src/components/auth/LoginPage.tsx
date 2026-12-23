@@ -89,7 +89,6 @@ const LoginPage = () => {
     setSendingOtp(true);
     try {
       const phonePayload = ["91", phone];
-      console.log("📱 Sending OTP request:", { mode, phonePayload });
 
       let response;
       if (mode === "patient") {
@@ -98,7 +97,6 @@ const LoginPage = () => {
         response = await signinNonUser(phonePayload);
       }
 
-      console.log("✅ OTP Sent response:", response);
 
       toast({
         title: "OTP Sent",
@@ -108,7 +106,6 @@ const LoginPage = () => {
       setStep("verify");
       setTimer(30);
     } catch (error: any) {
-      console.error("❌ OTP Send Error:", error);
       toast({
         title: "Failed to send OTP",
         description: getErrorMessage(error),
@@ -142,7 +139,6 @@ const LoginPage = () => {
 
     setLoading(true);
     try {
-      console.log("🔍 Verifying credentials:", { mode, otp, password });
 
       let response;
       if (mode === "patient") {
@@ -156,7 +152,6 @@ const LoginPage = () => {
         });
       }
 
-      console.log("✅ Verify response:", response);
 
       if (!response || (!response.accessToken && !response.token)) {
         throw new Error("Invalid credentials or empty response from server.");
@@ -198,7 +193,6 @@ const LoginPage = () => {
 
       navigate(`/dashboard/${normalizedRole}`, { replace: true });
     } catch (error: any) {
-      console.error("❌ Verification Error:", error);
       toast({
         title: "Verification failed",
         description: getErrorMessage(error),

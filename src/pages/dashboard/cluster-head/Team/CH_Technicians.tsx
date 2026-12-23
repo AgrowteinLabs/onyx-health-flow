@@ -263,7 +263,7 @@ const CH_Technicians = () => {
       // Refresh list
       fetchOrgAndTechnicians();
     } catch (err: any) {
-      console.error("Error verifying technician OTP:", err);
+      console.error("Technician OTP verification failed.");
       toast({
         title: "Failed to verify OTP",
         description: err.message || "Please check the OTP.",

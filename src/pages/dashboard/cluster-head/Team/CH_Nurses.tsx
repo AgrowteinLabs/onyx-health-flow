@@ -299,7 +299,7 @@ const CH_Nurses = () => {
       // Refresh list
       fetchOrgAndNurses();
     } catch (err: any) {
-      console.error("Error verifying nurse OTP:", err);
+      console.error("Nurse OTP verification failed.");
       toast({
         title: "Failed to verify OTP",
         description: err.message || "Please check the OTP.",
