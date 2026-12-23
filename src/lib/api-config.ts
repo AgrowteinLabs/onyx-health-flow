@@ -88,6 +88,7 @@ export const API_ENDPOINTS = {
   // Model endpoints
   MODEL: {
     ADD: '/api/model/add-model',
+    LIST: '/api/model/list-models',
     UPDATE_TESTS: (id: string) => `/api/model/${id}/tests`,
   },
   

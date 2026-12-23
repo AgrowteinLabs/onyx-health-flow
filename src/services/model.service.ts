@@ -2,7 +2,11 @@ import { apiRequest } from '@/lib/api-request';
 import { API_ENDPOINTS } from '@/lib/api-config';
 
 export interface Model {
-  id: string;
+  _id: string;
+  id?: string;
+  modelNo: string;
+  version: string;
+  tests?: Array<string | { _id: string; [key: string]: any }>;
   [key: string]: any;
 }
 
@@ -20,6 +24,17 @@ export interface UpdateModelTestsResult {
   tests: string[];
   productsUpdated: number;
 }
+
+export const listModels = async (q?: string): Promise<Model[]> => {
+  const query = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+  const res = await apiRequest<any>(`${API_ENDPOINTS.MODEL.LIST}${query}`, {
+    method: 'GET',
+  });
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.models)) return res.models;
+  if (Array.isArray(res?.data)) return res.data;
+  return [];
+};
 
 export const addModel = async (data: any): Promise<Model> => {
   return apiRequest(API_ENDPOINTS.MODEL.ADD, {

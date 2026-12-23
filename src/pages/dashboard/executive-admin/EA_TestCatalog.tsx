@@ -37,8 +37,11 @@ import {
   Info,
   RefreshCw,
   Layers,
+  Check,
+  ChevronsUpDown,
+  AlertTriangle,
 } from "lucide-react";
-import { updateModelTests } from "@/services/model.service";
+import { listModels, updateModelTests, Model } from "@/services/model.service";
 import {
   listTests,
   getTest,
@@ -99,12 +102,19 @@ const EA_TestCatalog = () => {
 
   // Model test assignment state (PATCH /api/model/:id/tests)
   const [modelDialogOpen, setModelDialogOpen] = useState(false);
-  const [modelIdInput, setModelIdInput] = useState("");
+  const [models, setModels] = useState<Model[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [modelSearch, setModelSearch] = useState("");
+  const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<Model | null>(null);
   const [modelActionMode, setModelActionMode] = useState<"add" | "remove">("add");
+  const [modelTestSearch, setModelTestSearch] = useState("");
   const [selectedModelTestIds, setSelectedModelTestIds] = useState<string[]>([]);
   const [syncProducts, setSyncProducts] = useState(true);
   const [removeFromProducts, setRemoveFromProducts] = useState(false);
   const [updatingModel, setUpdatingModel] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 
   const fetchTests = async () => {
     setLoading(true);
@@ -271,38 +281,71 @@ const EA_TestCatalog = () => {
     }
   };
 
+  const formatModelLabel = (modelNo?: string, version?: string) => {
+    const m = (modelNo || "").trim();
+    const v = (version || "").trim();
+    if (!v) return m;
+    if (m.toLowerCase().endsWith(`-${v.toLowerCase()}`) || m.toLowerCase().includes(v.toLowerCase())) {
+      return m;
+    }
+    return `${m}-${v}`;
+  };
+
+  const getAssignedTestIds = (model: Model | null): string[] => {
+    if (!model || !Array.isArray(model.tests)) return [];
+    return model.tests.map((t) => (typeof t === "string" ? t : t._id)).filter(Boolean);
+  };
+
+  const fetchModels = async (query = "") => {
+    setModelsLoading(true);
+    setModelsError(null);
+    try {
+      const list = await listModels(query);
+      setModels(list);
+      if (selectedModel) {
+        const updated = list.find((m) => m._id === selectedModel._id);
+        if (updated) setSelectedModel(updated);
+      }
+    } catch (err: any) {
+      setModelsError(err?.response?.data?.error || err?.message || "Failed to load models.");
+    } finally {
+      setModelsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!modelDialogOpen) return;
+    const timer = setTimeout(() => {
+      fetchModels(modelSearch);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [modelDialogOpen, modelSearch]);
+
   const toggleModelTestId = (testId: string) => {
     setSelectedModelTestIds((prev) =>
       prev.includes(testId) ? prev.filter((id) => id !== testId) : [...prev, testId]
     );
   };
 
-  const handleModelTestsSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedId = modelIdInput.trim();
-    if (!trimmedId || selectedModelTestIds.length === 0) {
-      toast({
-        title: "Missing model ID or tests",
-        description: "Enter a Model ID and select at least one test.",
-        variant: "destructive",
-      });
-      return;
-    }
+  const executeModelTestsUpdate = async () => {
+    if (!selectedModel?._id || selectedModelTestIds.length === 0) return;
 
     setUpdatingModel(true);
     try {
-      const res = await updateModelTests(trimmedId, {
+      const res = await updateModelTests(selectedModel._id, {
         add: modelActionMode === "add" ? selectedModelTestIds : [],
         remove: modelActionMode === "remove" ? selectedModelTestIds : [],
         syncProducts: modelActionMode === "add" ? syncProducts : false,
         removeFromProducts: modelActionMode === "remove" ? removeFromProducts : false,
       });
       toast({
-        title: `Updated ${res.modelNo} (${res.version})`,
+        title: `Updated ${formatModelLabel(res.modelNo, res.version)}`,
         description: `Products updated: ${res.productsUpdated}. Total model tests: ${res.tests?.length ?? 0}.`,
       });
-      setModelDialogOpen(false);
+      setSelectedModel((prev) => (prev ? { ...prev, tests: res.tests ?? [] } : prev));
       setSelectedModelTestIds([]);
+      setConfirmRemoveOpen(false);
+      await fetchModels(modelSearch);
     } catch (err: any) {
       toast({
         title: "Failed to update model tests",
@@ -312,6 +355,25 @@ const EA_TestCatalog = () => {
     } finally {
       setUpdatingModel(false);
     }
+  };
+
+  const handleModelTestsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedModel?._id || selectedModelTestIds.length === 0) {
+      toast({
+        title: "Missing model or tests",
+        description: "Select a model and at least one test.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (modelActionMode === "remove") {
+      setConfirmRemoveOpen(true);
+      return;
+    }
+
+    await executeModelTestsUpdate();
   };
 
   const q = search.toLowerCase().trim();
@@ -677,71 +739,245 @@ const EA_TestCatalog = () => {
       </Dialog>
 
       {/* Assign / Remove Tests on Model Dialog */}
-      <Dialog open={modelDialogOpen} onOpenChange={setModelDialogOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <Dialog
+        open={modelDialogOpen}
+        onOpenChange={(open) => {
+          setModelDialogOpen(open);
+          if (!open) {
+            setModelDropdownOpen(false);
+            setConfirmRemoveOpen(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Assign or Remove Model Tests</DialogTitle>
             <DialogDescription>
-              Update catalogue tests on a device model (`PATCH /api/model/:id/tests`). Existing
-              custom product prices are always preserved.
+              Update catalogue tests on a device model. Existing assigned tests and custom product
+              prices are always preserved.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleModelTestsSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="model-id-input">Model ID *</Label>
-              <Input
-                id="model-id-input"
-                value={modelIdInput}
-                onChange={(e) => setModelIdInput(e.target.value)}
-                placeholder="Mongo ObjectId of model (e.g. OX100-v2.0)"
-                className="font-mono"
-                required
-              />
+            {/* Searchable Model Selection Dropdown */}
+            <div className="space-y-1.5 relative">
+              <Label>Model *</Label>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={modelDropdownOpen}
+                onClick={() => setModelDropdownOpen((prev) => !prev)}
+                className="w-full justify-between font-normal"
+              >
+                {selectedModel ? (
+                  <span className="font-medium">
+                    {formatModelLabel(selectedModel.modelNo, selectedModel.version)}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">Select a device model...</span>
+                )}
+                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+
+              {modelDropdownOpen && (
+                <div className="border rounded-md bg-popover text-popover-foreground shadow-md mt-1 p-2 space-y-2 z-50">
+                  <div className="relative">
+                    <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                    <Input
+                      value={modelSearch}
+                      onChange={(e) => setModelSearch(e.target.value)}
+                      placeholder="Search model number or version..."
+                      className="pl-8 h-8 text-xs"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="max-h-44 overflow-y-auto space-y-1">
+                    {modelsLoading ? (
+                      <div className="flex items-center justify-center py-4 text-xs text-muted-foreground">
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Loading models...
+                      </div>
+                    ) : modelsError ? (
+                      <div className="py-3 px-2 text-xs text-destructive text-center">
+                        {modelsError}
+                      </div>
+                    ) : models.length === 0 ? (
+                      <div className="py-3 px-2 text-xs text-muted-foreground text-center">
+                        No models found.
+                      </div>
+                    ) : (
+                      models.map((m) => {
+                        const label = formatModelLabel(m.modelNo, m.version);
+                        const isSelected = selectedModel?._id === m._id;
+                        return (
+                          <button
+                            key={m._id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedModel(m);
+                              setModelDropdownOpen(false);
+                              setSelectedModelTestIds([]);
+                            }}
+                            className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded hover:bg-muted/60 text-left ${
+                              isSelected ? "bg-muted font-semibold" : ""
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Check
+                                className={`h-3.5 w-3.5 ${
+                                  isSelected ? "opacity-100 text-primary" : "opacity-0"
+                                }`}
+                              />
+                              <span>{label}</span>
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">
+                              {Array.isArray(m.tests) ? `${m.tests.length} tests` : "0 tests"}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
+            {/* Action Mode */}
             <div className="space-y-1.5">
               <Label>Action</Label>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   variant={modelActionMode === "add" ? "default" : "outline"}
-                  onClick={() => setModelActionMode("add")}
+                  onClick={() => {
+                    setModelActionMode("add");
+                    setSelectedModelTestIds([]);
+                  }}
                 >
                   Add Tests
                 </Button>
                 <Button
                   type="button"
                   variant={modelActionMode === "remove" ? "destructive" : "outline"}
-                  onClick={() => setModelActionMode("remove")}
+                  onClick={() => {
+                    setModelActionMode("remove");
+                    setSelectedModelTestIds([]);
+                  }}
                 >
                   Remove Tests
                 </Button>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>Select Tests ({selectedModelTestIds.length} selected)</Label>
-              <div className="max-h-52 overflow-y-auto border rounded-md p-2 space-y-1.5">
-                {tests.map((t) => (
-                  <label
-                    key={t.test_id}
-                    className="flex items-center gap-2 text-xs py-1 px-1.5 rounded hover:bg-muted/50 cursor-pointer"
-                  >
-                    <Checkbox
-                      checked={selectedModelTestIds.includes(t.test_id)}
-                      onCheckedChange={() => toggleModelTestId(t.test_id)}
+            {/* Test Selection */}
+            {(() => {
+              const assignedIds = getAssignedTestIds(selectedModel);
+              const tq = modelTestSearch.toLowerCase().trim();
+              const filteredModalTests = tests.filter(
+                (t) =>
+                  !tq ||
+                  t.name?.toLowerCase().includes(tq) ||
+                  t.appTestKey?.toLowerCase().includes(tq)
+              );
+              const selectableTests = filteredModalTests.filter((t) => {
+                const isAssigned = assignedIds.includes(t.test_id);
+                return modelActionMode === "add" ? !isAssigned : isAssigned;
+              });
+
+              return (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>
+                      Select Tests ({selectedModelTestIds.length} selected)
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        disabled={!selectedModel || selectableTests.length === 0}
+                        onClick={() =>
+                          setSelectedModelTestIds(selectableTests.map((t) => t.test_id))
+                        }
+                      >
+                        Select All
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        disabled={selectedModelTestIds.length === 0}
+                        onClick={() => setSelectedModelTestIds([])}
+                      >
+                        Deselect All
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                    <Input
+                      value={modelTestSearch}
+                      onChange={(e) => setModelTestSearch(e.target.value)}
+                      placeholder="Search diagnostic tests by name or key..."
+                      className="pl-8 h-8 text-xs"
                     />
-                    <span className="font-medium">{t.name}</span>
-                    {t.appTestKey && (
-                      <span className="font-mono text-[10px] text-muted-foreground ml-auto">
-                        {t.appTestKey}
-                      </span>
+                  </div>
+
+                  <div className="max-h-52 overflow-y-auto border rounded-md p-2 space-y-1">
+                    {filteredModalTests.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-muted-foreground">
+                        No diagnostic tests match your search.
+                      </div>
+                    ) : (
+                      filteredModalTests.map((t) => {
+                        const isAssigned = assignedIds.includes(t.test_id);
+                        const isSelectable =
+                          !!selectedModel &&
+                          (modelActionMode === "add" ? !isAssigned : isAssigned);
+                        const isChecked = selectedModelTestIds.includes(t.test_id);
+
+                        return (
+                          <label
+                            key={t.test_id}
+                            className={`flex items-center gap-2 text-xs py-1.5 px-2 rounded ${
+                              isSelectable
+                                ? "hover:bg-muted/50 cursor-pointer"
+                                : "opacity-55 cursor-not-allowed bg-muted/20"
+                            }`}
+                          >
+                            <Checkbox
+                              checked={isChecked}
+                              disabled={!isSelectable}
+                              onCheckedChange={() => {
+                                if (isSelectable) toggleModelTestId(t.test_id);
+                              }}
+                            />
+                            <span className="font-medium truncate">{t.name}</span>
+                            {isAssigned && (
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] px-1.5 py-0 h-4 shrink-0"
+                              >
+                                Assigned
+                              </Badge>
+                            )}
+                            {t.appTestKey && (
+                              <span className="font-mono text-[10px] text-muted-foreground ml-auto shrink-0">
+                                {t.appTestKey}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })
                     )}
-                  </label>
-                ))}
-              </div>
-            </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {modelActionMode === "add" ? (
               <div className="flex items-center gap-2">
@@ -762,7 +998,7 @@ const EA_TestCatalog = () => {
                   onCheckedChange={(c) => setRemoveFromProducts(c === true)}
                 />
                 <Label htmlFor="remove-from-products" className="text-xs font-normal cursor-pointer">
-                  Also remove from existing products (`removeFromProducts`)
+                  Also remove selected tests from existing products (`removeFromProducts`)
                 </Label>
               </div>
             )}
@@ -776,12 +1012,68 @@ const EA_TestCatalog = () => {
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={updatingModel}>
+              <Button
+                type="submit"
+                variant={modelActionMode === "remove" ? "destructive" : "default"}
+                disabled={
+                  updatingModel || !selectedModel?._id || selectedModelTestIds.length === 0
+                }
+              >
                 {updatingModel && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
-                Apply to Model
+                {modelActionMode === "add" ? "Add to Model" : "Remove from Model"}
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation Dialog before Removing Model Tests */}
+      <Dialog open={confirmRemoveOpen} onOpenChange={setConfirmRemoveOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              Confirm Test Removal
+            </DialogTitle>
+            <DialogDescription>
+              You are about to remove{" "}
+              <span className="font-semibold text-foreground">
+                {selectedModelTestIds.length} test(s)
+              </span>{" "}
+              from{" "}
+              <span className="font-semibold text-foreground">
+                {selectedModel
+                  ? formatModelLabel(selectedModel.modelNo, selectedModel.version)
+                  : "this model"}
+              </span>
+              .
+              {removeFromProducts && (
+                <span className="block mt-2 text-destructive font-medium">
+                  Warning: These tests will also be removed from all existing products of this
+                  model and version.
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmRemoveOpen(false)}
+              disabled={updatingModel}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={executeModelTestsUpdate}
+              disabled={updatingModel}
+            >
+              {updatingModel && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
+              Confirm Removal
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
